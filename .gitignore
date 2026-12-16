@@ -1,0 +1,23 @@
+# The team's board package, private material and build outputs stay local.
+/bsp/
+/build/
+/dist/
+/Project/*
+!/Project/CarCheck.sct
+/local/
+/lab/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.egg-info/
+*.bin
+*.hex
+*.elf
+*.axf
+*.zip
+*.csv
+*.pgm
+*.dll
+*.so
+*.exe

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>CarCheck · 赛道现场卡</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--fg:#142927;--muted:#4f6460;--line:#d7dfd9;--green:#00674e;--paper:#fffefa;--lime:#cff776}
+body{margin:0;background:#edf1ec;color:var(--fg);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{color:var(--paper);background:#102c27}
+.head,main,footer{max-width:1080px;margin:auto;padding:22px 28px}
+.head,.row,header h1,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{justify-content:flex-start;letter-spacing:.06em;font-weight:700}
+.brand svg{flex-shrink:0}
+code,.small,.number,output{font-family:Consolas,"SFMono-Regular",monospace}
+.small{font-size:12px;letter-spacing:.04em}
+header h1{margin:0;font-size:19px;font-weight:600;letter-spacing:.05em}
+header .small{color:var(--lime)}
+main{display:grid;grid-template-columns:1.18fr 1fr;gap:20px;padding-bottom:0}
+section,.notice{border-radius:14px;border:1px solid var(--line);background:var(--paper);padding:23px 24px}
+.notice{grid-column:1/-1;padding:12px 20px;background:#fff4dc;border:1px solid #e4c588;color:#6b3a0b}
+h2,p{margin:0}
+h2{font-size:19px;letter-spacing:.018em}
+p,footer{color:var(--muted)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);padding:6px 14px;background:transparent;font-size:14px;border-radius:7px;color:var(--green);font-weight:600}
+button:hover{background:#e5f1e8}
+:focus-visible{outline:3px solid #16896a;outline-offset:3px}
+.status{font-size:13px;display:flex;align-items:center;gap:13px;margin:15px 0 5px;color:var(--muted)}
+progress{display:block;width:100%;height:7px;flex:1;border:0;border-radius:8px;overflow:hidden;accent-color:var(--green);background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--green)}
+.task{display:flex;align-items:flex-start;gap:13px;cursor:pointer;border-bottom:1px solid var(--line);padding:16px 0}
+.task:last-of-type{border:0}
+.task input{margin:4px 0;flex:0 0 20px;width:20px;height:20px;accent-color:var(--green)}
+.task code{font-weight:700;font-size:15px;color:var(--green);margin-right:9px}
+.task b{font-weight:600;font-size:16px}
+.task span{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.task:has(input:checked) b{color:var(--green)}
+.task:has(input:checked) span{opacity:.76}
+.task:last-of-type span{color:#813d16}
+aside{display:flex;flex-direction:column;gap:20px;min-width:0}
+.calc{color:#fcfff9;background:#123e33;border-color:transparent}
+.calc p{color:#c9ded5;font-size:13px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:17px;font-size:14px}
+.fields input,select{width:100%;padding:9px 11px;border-radius:7px;margin:5px 0 0;background:var(--paper);color:var(--fg);border:1px solid var(--line);min-width:0}
+.fields input{font:18px/1.3 Consolas,monospace}
+.fields label{min-width:0}
+.reading{display:flex;gap:24px;justify-content:space-between;margin:20px 0 11px;border-top:1px solid #ffffff40;padding-top:12px}
+.reading label{color:#c9ded5;font-size:13px}
+output{display:block;color:var(--lime);font-size:32px;line-height:1.35;min-height:42px;font-weight:bold}
+#error{color:#ffc78b}
+select{margin:12px 0;font-size:15px;max-width:100%}
+#answer{min-height:3.2em}
+#reason{font-size:14px}
+footer{display:flex;justify-content:space-between;gap:12px;font-size:13px;flex-wrap:wrap}
+footer a{color:var(--green)}
+@media(max-width:820px){main{grid-template-columns:1fr}.head,main,footer{padding:16px}.head .small{display:none}main{gap:14px}section{padding:18px}.task{padding:14px 0}.head h1{font-size:17px}.reading{gap:6px}output{font-size:29px}.notice{padding:11px 14px}}
+@media print{@page{size:A4;margin:10mm}body,header,.calc,.notice{background:white;color:#102c27}main{grid-template-columns:1.12fr 1fr;gap:10px}.head,main,footer{padding:8px 0}.calc{border-color:#bccbc2}section{padding:12px}button,.status,header .small{display:none}.task{padding:12px 0}aside{gap:10px}.calc p,.reading label,output,#error{color:var(--fg)}footer{font-size:11px}header svg{display:none}}
+.alignment{display:flex;align-items:center;gap:16px;flex:1}
+.alignment svg{width:42%;max-width:165px;border-radius:7px;flex:none}
+.alignment p{font-size:14px;margin-top:6px}
+@media(max-width:420px){.alignment{gap:12px}.alignment p{font-size:13px}.alignment h2{font-size:17px}}
+@media print{.alignment{flex:0 0 auto;gap:9px}.alignment svg{width:38%}.alignment p{font-size:12px}.alignment h2{font-size:16px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="head">
+ <div class="brand"><svg width="34" height="33" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="#cff776" stroke-width="4"><path d="M4 32V15a11 11 0 0 1 22 0v6a3 3 0 0 0 6 0V4"/><path d="M12 32V15a3 3 0 0 1 6 0v6a11 11 0 0 0 16 10"/></svg>CarCheck</div>
+ <h1>赛道现场卡</h1><div class="small">F407VE &nbsp; / &nbsp; OV5640 &nbsp; / &nbsp; PVC</div>
+ </div>
+</header>
+<main>
+ <div class="notice"><strong>断电核对排线</strong>　底板 H1.1 为 GND，H1.2 为 3V3。参考相机板这两脚顺序相反。按实际丝印测通断，核对电源和地后再通电。</div>
+ <section>
+ <div class="row"><h2>首次上车</h2><button type="button" id="clear">重新检查</button></div>
+ <div class="status"><progress id="bar" max="6" value="0"></progress><span id="count" aria-live="polite">已核对 0 / 6</span></div>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>BOOT</code>核对硬件与固件</b>
+ <span>架空车轮，隔离动力。确认 F407VET6、8 MHz 晶振和 OV5640 目标。上电保持停车，松开所有按键。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>2 LIFT</code>架空验证轮向</b>
+ <span>恢复正常供电。按住左键至点动结束，松开。只在左轮单独向前且计数为正时按 C 确认。右轮同样做。复位后重做，检查 L+ R+。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>3 ALIGN</code>对准直道</b>
+ <span>近处在下，车左移时 E 应为正。居中能看到两侧边缘时按 C，检查 WIDTH OK、GOOD 和 Q ≥ 55。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>6 ROLL</code>直推一米</b>
+ <span>静止按 C，看到 COAST 后轻推 1 米，停稳再按 C。30 秒内完成，上键取消。推不动就停止。成功时目标约 250 mm/s。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>5 SAVE</code>存一份基线</b>
+ <span>长按 C 约 1 秒再松开，看到 SAVED。候选参数先在 RAM 试跑，确认稳定后再存。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>1 DRIVE</code>准备起跑</b>
+ <span>脱开拖线，前方留空。长按 C 满 0.6 秒再松开，倒计时 1 秒。车上任意键停车。过线后人工计时、停车，保持供电，先取记录再跑下一圈。</span></div></label>
+ </section>
+ <aside>
+ <section class="calc">
+ <h2>直道速度换算</h2>
+ <p>用 ROLL 显示的每米计数，计算板上整数设置。</p>
+ <div class="fields">
+ <label>每米计数<input type="number" id="cpm" inputmode="numeric" min="800" max="24000" step="1" placeholder="如 2800"></label>
+ <label>目标 mm/s<input type="number" id="speed" inputmode="numeric" min="1" step="1" value="250"></label>
+ </div>
+ <div class="reading" aria-live="polite">
+ <div><label for="raw">Speed 设置</label><output id="raw" for="cpm speed">—</output></div>
+ <div><label for="v">屏幕 V</label><output id="v" for="cpm speed">—</output></div>
+ <div><label for="real">折算 mm/s</label><output id="real" for="cpm speed">—</output></div>
+ </div>
+ <p id="error" role="alert"></p><p id="answer"></p>
+ </section>
+ <section>
+ <h2><label for="fault">停车与提示码</label></h2>
+ <select id="fault"></select>
+ <p id="reason" aria-live="polite"></p>
+ </section>
+ <section class="alignment">
+ <svg role="img" aria-label="直道示意，近处白色路面较宽，左侧红线，右侧绿线，中间黄线" viewBox="0 0 160 120">
+ <rect width="160" height="120" fill="#173d59"/>
+ <path d="M17 120 52 0H108L143 120Z" fill="#f7f9fa"/>
+ <path d="M17 120 52 0" stroke="#e33847" stroke-width="3"/>
+ <path d="M108 0 143 120" stroke="#13b775" stroke-width="3"/>
+ <path d="M80 0V120" stroke="#ecb20a" stroke-width="3" stroke-dasharray="7 3"/>
+ <path d="M42 36H118M23 100H137" stroke="#183b38" stroke-width="1.5"/>
+ <circle cx="80" cy="36" r="3" fill="#ecb20a"/><circle cx="80" cy="100" r="3" fill="#ecb20a"/>
+ <g font-family="Consolas,monospace" fill="white" font-size="12"><text x="8" y="40">F</text><text x="8" y="104">N</text></g>
+ </svg>
+ <div><h2>直道对齐示意</h2><p>近宽 N 大于远宽 F。红、绿两侧边缘都留出背景，黄点在中间。画面过窄或满屏白，先调镜头再做 ALIGN。</p></div>
+ </section>
+ </aside>
+</main>
+<footer><span>离线手册 · 勾选仅作备忘，不连接车辆。C 代表五向键中心。</span><span>上、下翻页　左、右改值　中键确认</span></footer>
+<script>
+'use strict'
+const get = id => document.getElementById(id)
+const list = document.querySelectorAll('.task input')
+function showCount() {
+ const n = Array.from(list).filter(item => item.checked).length
+ get('bar').value = n
+ get('count').textContent = '已核对 ' + n + ' / ' + list.length
+}
+function reset() {
+ list.forEach(item => item.checked = false)
+ showCount()
+}
+list.forEach(item => item.addEventListener('change',showCount))
+get('clear').addEventListener('click',reset)
+reset()
+function calculate() {
+ const cpm = get('cpm').valueAsNumber
+ const speed = get('speed').valueAsNumber
+ const raw = Math.floor((cpm * speed + 5000) / 10000)
+ let error = ''
+ if (!Number.isInteger(cpm) || cpm < 800 || cpm > 24000)
+   error = get('cpm').value ? '每米计数需要 800 至 24000 的整数。' : '先填入车上的每米计数。'
+ else if (!Number.isSafeInteger(speed) || speed < 1)
+   error = '请填入正整数速度。'
+ else if (raw < 20 || raw > 600)
+   error = '超出 Speed 20 至 600 的范围。请调整目标。'
+ get('raw').textContent = error ? '—' : raw
+ get('v').textContent = error ? '—' : (raw/10).toFixed(1)
+ get('real').textContent = error ? '—' : (raw*10000/cpm).toFixed(1)
+ get('error').textContent = error
+ get('answer').textContent = error ? 'Speed = 每米计数 × 目标 mm/s ÷ 10000，取整。弯道减速、饱和与打滑会影响实速。'
+  : '每次按键改变 5 单位，约 ' + (50000/cpm).toFixed(1) + ' mm/s。精调可停车打开 4 LINK，用有线口写入并读回。'
+}
+for (const input of [get('cpm'),get('speed')]) input.addEventListener('input',calculate)
+calculate()
+const fault = get('fault')
+const cases = [
+ ['TEST L/R','架空。进 2 LIFT 依次确认两个驱动轮各自向前且计数为正。每次上电和修改端口、符号后都要重做。'],
+ ['ALIGN CAR','放在直道中央，确认 GOOD、Q ≥ 55、偏差绝对值 ≤ 18，等待连续稳定好帧后再试。'],
+ ['SHOW BOTH EDGES','避开弯道、十字和接缝，调整镜头使白色路面两边都能看到背景，再试 ALIGN。'],
+ ['WHEEL MOVING','先让两轮静止，检查编码器读数是否仍在变化。'],
+ ['REVERSE','检查实物方向和计数符号。实物向后改 Motor，对应轮向前却负计数改 Encoder。'],
+ ['OTHER WHEEL','另一轮有明显计数。先排查左右接线、编码器配对和机械带动。'],
+ ['NO TICKS','先查动力供电、机械卡滞和编码器接线。未查清时不要靠加大 PWM 硬顶。'],
+ ['TOO FAST','检查编码器跳变、每米计数和机械传动。架空重做两轮点动。'],
+ ['FRAME OLD / NO FRAME','检查排线、曝光、供电和采集错误。先恢复稳定图像，再调转向。'],
+ ['CAM ERROR / BAD FRAME','保持停车，断电核对相机控制线、数据位和电源顺序。不要带电调换排线。'],
+ ['SCCB NO ACK','核对摄像头实际型号、供电、SIOC 与 SIOD、复位与上拉。'],
+ ['LOST / CROSS LONG','先取回停车图。查亮暗差、镜头方向、直道近远宽度，以及十字入口是否对正。降速复现。'],
+ ['TIME LIMIT','单次行驶超过 180 秒。核对一米标定与轮速跟踪，确认是否在重复绕圈。'],
+ ['TIMER / CLOCK FAIL','停用动力，检查核心板晶振、PLL 和控制中断时序。'],
+ ['FULL / SECTOR IN USE','停止保存，先备份设备。不要为了保存参数直接全片擦除。'],
+ ['FLASH ERROR','先记录本次参数，检查供电和写保护。重新上电后核对是否回到了较早的记录。'],
+ ['KEY STOP','已手动停车。保持供电，用 pit.py collect 读取本次数据，之后再发车。']
+]
+for (const [code] of cases) fault.add(new Option(code,code))
+fault.addEventListener('change',()=>get('reason').textContent=cases[fault.selectedIndex][1])
+get('reason').textContent=cases[0][1]
+</script>
+</body>
+</html>
