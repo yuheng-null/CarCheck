@@ -9,7 +9,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from board import ROOT, SENSORS, groups
+from board import ROOT, SENSORS, groups, pairing
 
 
 def locate():
@@ -26,6 +26,7 @@ def locate():
 
 
 def rebuild(exe, sensor):
+    pairing()
     project = ROOT / "Project" / "CarCheck.uvprojx"
     name = "CarCheck_OV" + sensor
     target = ET.parse(project).find(f"./Targets/Target[TargetName='{name}']")

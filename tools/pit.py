@@ -87,8 +87,12 @@ def inspect(rows, run):
     if stop in ("reverse", "stalled", "overspeed", "other_wheel"):
         notes.append("架空重做双轮点动，确认轮向、编码器配对和机械阻力。")
     if not setup["counts_per_m"] or stop == "timeout":
-        notes.append("在 6 ROLL 标定一米，核对速度量纲和 180 秒上限。")
-    if stop in ("lost", "long_cross"):
+        notes.append("在 6 ROLL 标定一米，核对速度量纲和本轮时间上限。")
+    if stop in ("ble_lost","need_arm"):
+        notes.append("检查蓝牙供电、通信耗时和训练会话。断联后重新检查，不自动重启。")
+    if stop=="gate_error":
+        notes.append("十字出现次数或分段距离异常，复查路线、相机方向和每米计数。")
+    if stop in ("lost", "long_cross", "edge_risk"):
         notes.append("看停车帧的边缘和中点，核对近远宽度、相机俯角和方向，先降速复现。")
     if limit_pct >= 5:
         notes.append("左右轮接近输出上限，先降目标速度检查底盘、摩擦和电源，保留转向余量。")
@@ -107,7 +111,7 @@ def collect(uri, note=""):
     if not engine.review(run["id"])["recomputed"]:
         raise ValueError(f"Log verification failed in {directory}")
     rows = records.load_samples(directory, record)
-    report = {"id": run["id"], "log": str(directory), **inspect(rows, run)}
+    report = {"id": run["id"], "log": str(directory), "segment":run.get("segment"), **inspect(rows, run)}
     destination = engine.home() / "pit" / run["id"]
     destination.mkdir(exist_ok=True, parents=True)
     report["folder"] = str(destination)

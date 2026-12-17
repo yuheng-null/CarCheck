@@ -57,13 +57,43 @@ select{margin:12px 0;font-size:15px;max-width:100%}
 #reason{font-size:14px}
 footer{display:flex;justify-content:space-between;gap:12px;font-size:13px;flex-wrap:wrap}
 footer a{color:var(--green)}
-@media(max-width:820px){main{grid-template-columns:1fr}.head,main,footer{padding:16px}.head .small{display:none}main{gap:14px}section{padding:18px}.task{padding:14px 0}.head h1{font-size:17px}.reading{gap:6px}output{font-size:29px}.notice{padding:11px 14px}}
+@media screen and (max-width:820px){main{grid-template-columns:1fr}.head,main,footer{padding:16px}.head .small{display:none}main{gap:14px}section{padding:18px}.task{padding:14px 0}.head h1{font-size:17px}.reading{gap:6px}output{font-size:29px}.notice{padding:11px 14px}}
 @media print{@page{size:A4;margin:10mm}body,header,.calc,.notice{background:white;color:#102c27}main{grid-template-columns:1.12fr 1fr;gap:10px}.head,main,footer{padding:8px 0}.calc{border-color:#bccbc2}section{padding:12px}button,.status,header .small{display:none}.task{padding:12px 0}aside{gap:10px}.calc p,.reading label,output,#error{color:var(--fg)}footer{font-size:11px}header svg{display:none}}
 .alignment{display:flex;align-items:center;gap:16px;flex:1}
 .alignment svg{width:42%;max-width:165px;border-radius:7px;flex:none}
 .alignment p{font-size:14px;margin-top:6px}
-@media(max-width:420px){.alignment{gap:12px}.alignment p{font-size:13px}.alignment h2{font-size:17px}}
+@media screen and (max-width:420px){.alignment{gap:12px}.alignment p{font-size:13px}.alignment h2{font-size:17px}}
 @media print{.alignment{flex:0 0 auto;gap:9px}.alignment svg{width:38%}.alignment p{font-size:12px}.alignment h2{font-size:16px}}
+.radio{max-width:1080px;margin:auto;padding:22px 28px 6px;display:grid;gap:17px}
+.radio>.row{color:white;background:#123e33;border-radius:13px;padding:15px 23px}
+.radio .small{color:var(--lime)}
+.radio h3{font-size:17px;margin:0 0 6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}
+.pair svg{width:100%;max-width:440px}
+.pair p+p{margin-top:10px}
+.sequence,.codes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sequence section{padding:16px 21px}
+.sequence section code{display:inline-block;color:#005642;background:#e4f3ee;padding:3px 7px;border-radius:6px;font-size:14px;max-width:100%;margin:2px 6px 7px 0;overflow-wrap:anywhere}
+.sequence p,.prefix,.codes p{font-size:14px}
+.prefix{border-left:3px solid #33715f;padding:1px 16px;overflow-wrap:anywhere}
+.prefix code{font-weight:bold}
+.codes{gap:4px 18px;padding:0 10px}
+.codes b{color:var(--green);font-family:Consolas,monospace}
+@media screen and (max-width:820px){.radio{padding:12px 16px}.radio .small{display:none}.pair,.sequence,.codes{grid-template-columns:1fr;gap:13px}.pair svg{margin:auto}.sequence section{padding:15px}.sequence section code{font-size:13px}.radio .row{padding:12px 18px}}
+@media print{.radio{break-before:page;padding:0;gap:11px}.radio .row{padding:11px 16px}.pair{gap:14px}.pair svg{max-width:350px}.pair p,.radio .notice,.prefix,.codes p,.sequence p{font-size:13px}.sequence section{padding:10px 14px}.sequence section code{font-size:13px}.radio h3{font-size:15px}.sequence{gap:10px}.codes{gap:5px 12px}.radio .notice{padding:10px 14px}.radio h2{font-size:18px}.radio .row,.sequence section code{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.paper{display:none}
+@media print{
+ .calc .fields,.calc .reading,.calc #answer,.calc #error,#fault,#reason{display:none}
+ .paper{display:block}
+ .paper p{font-size:13px;line-height:1.58}
+ .paper p+p{margin-top:8px}
+ .paper b{font-size:13px;color:#0a5946}
+ .paper p:first-child{margin-top:7px}
+ .paper .line{margin-top:10px;border-bottom:1px dashed #9aaca6;padding-bottom:6px}
+ .radio h3{font-size:16px}
+ .pair p,.radio .notice,.prefix,.codes p,.sequence p{font-size:14px}
+ .radio{gap:15px}.sequence section{padding:14px}.sequence{gap:13px}
+}
 </style>
 </head>
 <body>
@@ -74,18 +104,18 @@ footer a{color:var(--green)}
  </div>
 </header>
 <main>
- <div class="notice"><strong>断电核对排线</strong>　底板 H1.1 为 GND，H1.2 为 3V3。参考相机板这两脚顺序相反。按实际丝印测通断，核对电源和地后再通电。</div>
+ <div class="notice"><strong>断电核对排线</strong>　底板 H1.1 为 GND，H1.2 为 3V3。参考相机板这两脚顺序相反。按实际丝印测通断，H3 蓝牙按下页编号跳线，勿直插。</div>
  <section>
- <div class="row"><h2>首次上车</h2><button type="button" id="clear">重新检查</button></div>
+ <div class="row"><h2>车上独立操作</h2><button type="button" id="clear">重新检查</button></div>
  <div class="status"><progress id="bar" max="6" value="0"></progress><span id="count" aria-live="polite">已核对 0 / 6</span></div>
  <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>BOOT</code>核对硬件与固件</b>
  <span>架空车轮，隔离动力。确认 F407VET6、8 MHz 晶振和 OV5640 目标。上电保持停车，松开所有按键。</span></div></label>
  <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>2 LIFT</code>架空验证轮向</b>
  <span>恢复正常供电。按住左键至点动结束，松开。只在左轮单独向前且计数为正时按 C 确认。右轮同样做。复位后重做，检查 L+ R+。</span></div></label>
- <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>3 ALIGN</code>对准直道</b>
- <span>近处在下，车左移时 E 应为正。居中能看到两侧边缘时按 C，检查 WIDTH OK、GOOD 和 Q ≥ 55。</span></div></label>
  <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>6 ROLL</code>直推一米</b>
  <span>静止按 C，看到 COAST 后轻推 1 米，停稳再按 C。30 秒内完成，上键取消。推不动就停止。成功时目标约 250 mm/s。</span></div></label>
+ <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>3 ALIGN</code>对准直道</b>
+ <span>近处在下，车左移时 E 应为正。居中能看到两侧边缘时按 C，检查 WIDTH OK、GOOD 和 Q ≥ 55。</span></div></label>
  <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>5 SAVE</code>存一份基线</b>
  <span>长按 C 约 1 秒再松开，看到 SAVED。候选参数先在 RAM 试跑，确认稳定后再存。</span></div></label>
  <label class="task"><input type="checkbox" autocomplete="off"><div><b><code>1 DRIVE</code>准备起跑</b>
@@ -95,6 +125,10 @@ footer a{color:var(--green)}
  <section class="calc">
  <h2>直道速度换算</h2>
  <p>用 ROLL 显示的每米计数，计算板上整数设置。</p>
+ <div class="paper">
+  <p>Speed 取最接近的整数，限 20–600。<br>每米计数 × 目标 mm/s ÷ 10000<br>例如 2800 × 250 ÷ 10000 = 70。</p>
+  <p class="line">实测计数 / 米</p><p class="line">目标 mm/s　　　　　Speed</p>
+ </div>
  <div class="fields">
  <label>每米计数<input type="number" id="cpm" inputmode="numeric" min="800" max="24000" step="1" placeholder="如 2800"></label>
  <label>目标 mm/s<input type="number" id="speed" inputmode="numeric" min="1" step="1" value="250"></label>
@@ -110,6 +144,13 @@ footer a{color:var(--green)}
  <h2><label for="fault">停车与提示码</label></h2>
  <select id="fault"></select>
  <p id="reason" aria-live="polite"></p>
+ <div class="paper">
+  <p><b>TEST L/R · OTHER WHEEL</b><br>架空核对左右电机和编码器配对。</p>
+  <p><b>REVERSE · NO TICKS</b><br>分清轮子倒转和计数为负。检查电源、接线和卡滞，不要直接加 PWM。</p>
+  <p><b>FRAME OLD · SCCB NO ACK</b><br>先断电核对相机供电、排线与接口。</p>
+  <p><b>ALIGN CAR · LOST · CROSS LONG</b><br>查镜头方向和停车图。直道居中标定，降低目标，确认十字直行。</p>
+  <p><b>FULL · FLASH ERROR</b><br>记录配置和备份，不全片擦除。</p>
+ </div>
  </section>
  <section class="alignment">
  <svg role="img" aria-label="直道示意，近处白色路面较宽，左侧红线，右侧绿线，中间黄线" viewBox="0 0 160 120">
@@ -126,6 +167,53 @@ footer a{color:var(--green)}
  </section>
  </aside>
 </main>
+<article class="radio">
+ <div class="row"><h2>蓝牙训练　BD-BT26</h2><span class="small">H3　 /　 9600 8N1</span></div>
+ <section class="pair">
+  <svg role="img" aria-label="H3 六脚接 VIN，五脚接 GND，四脚接 RX，三脚接 TX，其余不接" viewBox="0 0 414 222">
+   <g font-size="14" fill="#193c33" font-family="Consolas,monospace" font-weight="bold">
+   <text x="12" y="18">H3  ·  F407VE</text><text x="303" y="18">BD-BT26</text>
+   <rect x="4" y="30" width="156" height="185" rx="10" fill="#eaf3ee" stroke="#b4cdc1"/>
+   <rect x="300" y="30" width="110" height="155" rx="10" fill="#eaf3ee" stroke="#b4cdc1"/>
+   <text x="18" y="53">6　 3V3</text><text x="18" y="83">5　 GND</text>
+   <text x="18" y="113">4　 PC10 TX</text><text x="18" y="143">3　 PC11 RX</text>
+   <text x="18" y="173" fill="#5e726d">2　 NC</text><text x="18" y="203" fill="#5e726d">1　 NC</text>
+   <text x="334" y="53">VIN</text><text x="334" y="83">GND</text>
+   <text x="334" y="113">TX</text><text x="334" y="143">RX</text><text x="334" y="173" fill="#5e726d">STA</text></g>
+   <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+   <path stroke="#ba4e1c" d="M143 48H317"/><path stroke="#27363a" d="M143 78H317"/>
+   <path stroke="#00674e" d="M143 138H200L260 108H317M155 132L143 138L155 144"/>
+   <path stroke="white" stroke-width="9" d="M203 110L257 136"/>
+   <path stroke="#136596" d="M143 108H200L260 138H317M305 132L317 138L305 144"/></g>
+   <g fill="#92aaa2"><circle cx="143" cy="168" r="4"/><circle cx="143" cy="198" r="4"/><circle cx="317" cy="168" r="4"/></g>
+  </svg>
+  <div><h3>断电对线，四根跳线分开接</h3>
+   <p>图中按编号和信号配对。正对模块丝印、排针朝下，实物从左到右为 STA、RX、TX、GND、VIN。电源对齐时数据线还要交叉。<b>勿整排直插。</b></p>
+   <p>从机透传，打开电脑蓝牙，退出手机助手。直接连 BLE，不用找 COM 口。用烧录时配套的本地密钥。</p>
+  </div>
+ </section>
+ <div class="sequence">
+  <section><h3>01　看图与验轮</h3>
+   <code>check --scan</code><code>short --seconds 2</code>
+   <p>短跑会引导首次标定。提示后依次架空验轮、直推一米、居中按 C、向左平移约 4 cm、回中。方向不对不要确认。</p>
+  </section>
+  <section><h3>02　先守住低速</h3>
+   <code>train --start 250 --cap 250 --laps 2</code>
+   <p>短跑和停车均正常，才安排低速两圈。每轮等电脑预检通过，清空场地、脱开拖线，90 秒内按 C 约 0.7 秒，松开后倒计时 1 秒。</p>
+  </section>
+  <section><h3>03　小步提速</h3>
+   <code>train --start 250 --cap 430 --laps 11</code>
+   <p>上限单位为 mm/s。首次有效离开十字开始计时。两次通过计一圈，两圈稳定再提速。换速圈单列。保持电脑唤醒，训练时只用 live 查看。</p>
+  </section>
+  <section><h3>04　停车后复核</h3>
+   <code>review</code><code>accept ID --clear-run</code>
+   <p>用实际训练编号替换 ID。现场确认所选两圈全部轮胎留在白色路面、十字直行，才可接受。按住 C 约 1.1 秒再松开，等电脑确认保存。</p>
+  </section>
+ </div>
+ <div class="prefix">命令在工程根目录运行，每行前加 <code>.\.venv\Scripts\python.exe tools\coach.py</code> 和一个空格。<br>队内包也可以直接运行 <code>local\蓝牙调车.cmd</code>，脚本没有远程发车功能。</div>
+ <div class="notice"><b>随时准备现场停车</b>　倒计时或行驶中按任意键。在安全位置隔离动力，不追车抓轮。电脑上的 <code>stop</code> 和 Ctrl+C 只能请求停车。失联约 1.25 秒才触发制动，另有机械滑行。保持供电先取回记录。</div>
+ <div class="codes"><p><b>104</b>　断电查相机与排线</p><p><b>BT TIMEOUT</b>　查无线延迟和供电</p><p><b>ARM ON PC</b>　重新预检</p><p><b>GATE ERROR</b>　复查十字和两段路程</p><p><b>EDGE RISK</b>　降速，查轮胎与停车图</p><p><b>TRIAL END</b>　训练结束，需人工判线</p></div>
+</article>
 <footer><span>离线手册 · 勾选仅作备忘，不连接车辆。C 代表五向键中心。</span><span>上、下翻页　左、右改值　中键确认</span></footer>
 <script>
 'use strict'
@@ -177,10 +265,16 @@ const cases = [
  ['CAM ERROR / BAD FRAME','保持停车，断电核对相机控制线、数据位和电源顺序。不要带电调换排线。'],
  ['SCCB NO ACK','核对摄像头实际型号、供电、SIOC 与 SIOD、复位与上拉。'],
  ['LOST / CROSS LONG','先取回停车图。查亮暗差、镜头方向、直道近远宽度，以及十字入口是否对正。降速复现。'],
- ['TIME LIMIT','单次行驶超过 180 秒。核对一米标定与轮速跟踪，确认是否在重复绕圈。'],
+ ['TIME LIMIT','独立发车上限 180 秒。监督训练还要核对本次时间预算。核对一米标定与轮速跟踪，确认是否在重复绕圈。'],
  ['TIMER / CLOCK FAIL','停用动力，检查核心板晶振、PLL 和控制中断时序。'],
  ['FULL / SECTOR IN USE','停止保存，先备份设备。不要为了保存参数直接全片擦除。'],
  ['FLASH ERROR','先记录本次参数，检查供电和写保护。重新上电后核对是否回到了较早的记录。'],
+ ['BT TIMEOUT','心跳失联。现场确认停车，检查蓝牙链路和电源。'],
+ ['TRIAL END','本轮正常结束。用 review 复盘，人工确认轮胎和十字。'],
+ ['HOST STOP','电脑发出停车请求，现场确认车已停稳。'],
+ ['ARM ON PC','重新运行 short 或 train 进行电脑预检。独立操作时，现场核对当前值再保存。'],
+ ['GATE ERROR','检查十字是否直行、是否漏计、两段里程和一米标定。'],
+ ['EDGE RISK','偏离风险。先取回最后一段波形和停车图，查镜头和打滑，降速复现。'],
  ['KEY STOP','已手动停车。保持供电，用 pit.py collect 读取本次数据，之后再发车。']
 ]
 for (const [code] of cases) fault.add(new Option(code,code))

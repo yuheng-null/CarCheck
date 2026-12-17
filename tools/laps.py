@@ -31,6 +31,8 @@ def reviewed(run_id):
     if (run.get('id') != run_id or run.get('device') != 'carcheck' or run.get('action') != 'last_run'
             or run.get('status') != 'completed' or not run.get('recording')):
         raise ValueError(f'{run_id} is not a completed CarCheck last_run.')
+    if run.get("segment",1)>1:
+        raise ValueError("This is a partial training segment. Time a separate, complete validation lap.")
     check = engine.review(run_id)
     if not check['recomputed'] or not check['metrics']['drive_samples']:
         raise ValueError(f'{run_id} has no verified driving samples.')

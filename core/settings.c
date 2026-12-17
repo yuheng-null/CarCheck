@@ -94,7 +94,8 @@ const char *reason_name(int reason)
 {
     static const char *const text[] = {
         "STOP","KEY STOP","FRAME OLD","LOST","REVERSE","NO TICKS","TOO FAST",
-        "CROSS LONG","TIME LIMIT","ALIGN CAR","TEST L/R","TIMER","CAM ERROR","WHEEL MOVING","OTHER WHEEL"
+        "CROSS LONG","TIME LIMIT","ALIGN CAR","TEST L/R","TIMER","CAM ERROR","WHEEL MOVING","OTHER WHEEL",
+        "BT TIMEOUT","TRIAL END","HOST STOP","ARM ON PC","GATE ERROR","EDGE RISK"
     };
     return text[reason];
 }

@@ -2,6 +2,7 @@
 import argparse
 import copy
 import hashlib
+import secrets
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -34,6 +35,29 @@ def groups(keil=False):
     return items
 
 
+PAIR = ROOT/'local/carcheck.key'
+HEADER = ROOT/'bsp/MY/cc_pair.h'
+
+
+def pairing(provision=False):
+    """Keep the firmware and host paired locally. Never log or publish this value."""
+    if provision and not PAIR.exists() and not HEADER.exists():
+        PAIR.parent.mkdir(exist_ok=True)
+        with PAIR.open('xb') as stream:
+            stream.write(secrets.token_bytes(32))
+    if not PAIR.is_file():
+        raise ValueError('Restore local/carcheck.key from the matching private kit.')
+    key = PAIR.read_bytes()
+    if len(key)!=32 or len(set(key))<2:
+        raise ValueError('Invalid local/carcheck.key')
+    data = ('/* Local only */\n#define CAR_PAIR_BYTES {'+
+            ','.join(map(str,key))+'}\n').encode('ascii')
+    if provision and not HEADER.exists():
+        HEADER.write_bytes(data)
+    if not HEADER.is_file() or HEADER.read_bytes()!=data:
+        raise ValueError('Pairing header differs. Recover both files from one kit.')
+
+
 def prepare(path):
     if hashlib.sha256(path.read_bytes()).hexdigest() != SHA:
         raise ValueError('Board package differs from the validated one. Check pins and drivers first.')
@@ -64,6 +88,10 @@ def prepare(path):
             if f.endswith('/camera_app.c'):
                 data = data.replace(b'static uint32 camera_exposure_us = 0U;',
                                     b'#if CAM_SENSOR == CAM_SENSOR_OV5640\nstatic uint32 camera_exposure_us = 0U;\n#endif')
+                # Keep diagnostics available even during the template's retry loop.
+                data = b'extern void boot_wait(unsigned,unsigned);\n' + data
+                data = data.replace(b'Camera_ShowInitError(try_times);',b'Camera_ShowInitError(try_times);\n        boot_wait(100U+CAM_GetErrorCode(),500);')
+                data = data.replace(b'Delay_ms(CAM_INIT_RETRY_MS);',b'boot_wait(0,CAM_INIT_RETRY_MS);')
                 # A repeatedly corrupt warmup must not silently become "ready".
                 old = b'if (!Camera_StartupNeedsRestart(startup_state, restarts)) { break; }'
                 assert data.count(old)==1
@@ -74,7 +102,7 @@ def prepare(path):
                 LCD_SetColor(LCD_RED);
                 LCD_DisplayString(0, 96, "BAD FRAME - CHECK CABLE");
                 restarts = 0U;
-                Delay_ms(500);
+                boot_wait(200U+startup_state,500);
             }''')
             dest = ROOT/'bsp'/f
             dest.parent.mkdir(exist_ok=True,parents=True)
@@ -83,6 +111,7 @@ def prepare(path):
 
 
 def project():
+    pairing(provision=True)
     tree = ET.parse(ROOT/'bsp/base.xml')
     targets = tree.find('Targets')
     base = targets.find('Target')

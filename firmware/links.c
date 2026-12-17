@@ -1,4 +1,6 @@
 #include "board.h"
+#include "ble.h"
+#include "cc_pair.h"
 
 /* One reader, one writer per direction. Neither ISR waits for the UART. */
 typedef struct {
@@ -11,6 +13,30 @@ typedef struct {
 } Channel;
 
 static Channel usb, radio;
+static Radio secure;
+
+/* RM0090 rev. 22, section 24.3.1. Discard the first word, then compare
+   each subsequent sample. Never invent a nonce after a hardware error. */
+static int boot_random(uint32_t out[4])
+{
+    RCC->AHB2ENR|=RCC_AHB2ENR_RNGEN;
+    (void)RCC->AHB2ENR;
+    RNG->CR=RNG_CR_RNGEN;
+    uint32_t previous=0;
+    for (int i=0;i<5;++i) {
+        uint32_t sr, tries=100000;
+        do {
+            sr=RNG->SR;
+            if ((sr&(RNG_SR_CECS|RNG_SR_CEIS|RNG_SR_SECS|RNG_SR_SEIS)) || !--tries)
+                return 0;
+        } while (!(sr&RNG_SR_DRDY));
+        uint32_t word=RNG->DR;
+        if (i && word==previous) return 0;
+        if (i) out[i-1]=word;
+        previous=word;
+    }
+    return 1;
+}
 
 static void open_port(Channel *c, USART_TypeDef *u, GPIO_TypeDef *port, unsigned pin,
                       uint8_t af, uint32_t baud, IRQn_Type irq)
@@ -42,6 +68,11 @@ void links_init(void)
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA|RCC_AHB1Periph_GPIOC,ENABLE);
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1,ENABLE);
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART3,ENABLE);
+    uint32_t words[4];
+    static const uint8_t key[32]=CAR_PAIR_BYTES;
+    int good=boot_random(words);
+    RNG->CR=0;
+    radio_init(&secure,key,good?words:NULL);
     open_port(&usb,USART1,GPIOA,9,GPIO_AF_USART1,115200,USART1_IRQn);
     open_port(&radio,USART3,GPIOC,10,GPIO_AF_USART3,9600,USART3_IRQn);
 }
@@ -82,10 +113,15 @@ static void process(Channel *c)
             c->line[c->used]=0;
             c->used=0;
             if (c->discard) { c->discard=0; continue; }
-            Snapshot s;
+            static Snapshot s;
             snapshot(&s);
-            if (c!=&usb) s.writable=0;
-            int len=respond(c->line,c->tx,&s,&memory,apply_tune);
+            int len;
+            if (c==&usb) len=respond(c->line,c->tx,&s,&memory,apply_tune);
+            else {
+                s.writable=(uint8_t)radio_writable();
+                s.service=assist;
+                len=radio_request(&secure,c->line,c->tx,&s,&memory,apply_radio);
+            }
             if (len>0) {
                 c->sent=0;
                 __DMB();

@@ -1,4 +1,5 @@
 #include "car.h"
+#include "coach.h"
 #include "panel.h"
 #include "journal.h"
 #include "telemetry.h"
@@ -366,9 +367,125 @@ static void test_storage(void)
     CHECK(exposure_lines(7,0,82666667)==0);
 }
 
+/* Feed synthetic passages and clocks directly to the timing policy.
+   The full camera-to-motor path is exercised separately in training.py. */
+static Coach g;
+
+static void reserve(void)
+{
+    restart();
+    CHECK(learn_distance(&cfg,4000,4000));
+    c.quiet=20;
+    c.verified=3;
+    c.road=TRACKING;
+    c.quality=80;
+    c.good=8;
+    CHECK(coach_stage(&g,&c,&cfg,77,160,11,1200));
+    CHECK(c.phase==PARK);
+    CHECK(car_start(&c));
+    c.phase=DRIVE;
+    coach_before(&g,&c);
+    coach_after(&g,&c,&cfg);
+}
+
+static void passage(unsigned mm, unsigned ticks)
+{
+    c.tick+=ticks;
+    c.frame_tick=c.tick;
+    g.beat=c.tick;
+    c.position[0]+=(int32_t)(4*mm);
+    c.position[1]=c.position[0];
+    g.crossing=24;
+    g.exit_ticks=23;
+    g.survey.guided=100;
+    g.straight=0;
+    coach_after(&g,&c,&cfg);
+}
+
+static void qualify(void)
+{
+    reserve();
+    passage(6300,5000);
+    passage(3200,3200);
+    passage(21000,20300);
+    CHECK(!g.proposal && !g.best && g.laps==1);
+    CHECK(!coach_next(&g,&c,77,1,110));
+    passage(3200,3200);
+    passage(21000,20300);
+    CHECK(g.best==100 && g.laps==2 && g.proposal==110 && g.verdict==FASTER);
+}
+
+static void training(void)
+{
+    restart();
+    Coach no={0};
+    CHECK(!coach_stage(&no,&c,&cfg,1,100,10,800));
+    reserve();
+    CHECK(!coach_beat(&g,&c,76));
+    c.tick+=BEAT_TICKS;
+    coach_before(&g,&c);
+    CHECK(c.reason==BLE_LOST && !g.armed && !coach_beat(&g,&c,77));
+    qualify();
+    CHECK(!coach_next(&g,&c,78,2,110) && !coach_next(&g,&c,77,2,111));
+    CHECK(coach_next(&g,&c,77,2,110) && !coach_next(&g,&c,77,2,110));
+    CHECK(g.request==110 && g.speed==100);
+    c.bend=30;
+    for (int k=0;k<32;++k) coach_after(&g,&c,&cfg);
+    CHECK(g.speed==100);
+    c.bend=0;
+    for (int k=0;k<28;++k) coach_after(&g,&c,&cfg);
+    CHECK(g.speed==110 && g.survey.flags==LAP_MIXED);
+    passage(3200,3200); passage(21000,20300);
+    CHECK(!g.confirmed && !g.finishing);
+    for (int k=0;k<2;++k) {
+        passage(3200,3200); passage(21000,20300);
+    }
+    CHECK(g.finishing && g.verdict==NO_GAIN && g.best==100);
+    qualify();
+    c.reason=TRIAL_END; c.phase=PARK;
+    g.best=150; g.verdict=BUDGET;
+    g.profile.v[SPEED]=cfg.v[SPEED]=150;
+    CHECK(!coach_stage(&g,&c,&cfg,77,200,11,1200));
+    g.required=0;
+    cfg.v[STEER_P]++;
+    CHECK(!coach_stage(&g,&c,&cfg,77,200,11,1200));
+    cfg.v[STEER_P]--;
+    CHECK(coach_stage(&g,&c,&cfg,77,200,11,1200));
+    qualify();
+    passage(3900,3200);
+    CHECK(c.reason==GATE_ERROR && !g.armed);
+    reserve();
+    passage(6300,5000); passage(20000,18000); passage(20000,18000);
+    CHECK(g.verdict==DISQUALIFIED && !g.best && g.last.flags==LAP_GEOMETRY);
+    reserve();
+    c.error=46;
+    for (int k=0;k<20;++k) coach_after(&g,&c,&cfg);
+    CHECK(c.reason==EDGE_RISK && !g.armed);
+    reserve();
+    g.max_laps=0;
+    c.error=48;
+    for (int k=0;k<20;++k) coach_after(&g,&c,&cfg);
+    CHECK(c.reason==EDGE_RISK && !g.armed);
+    reserve();
+    record_tick(&book,&mem,&c,&cfg);
+    c.tick+=20;
+    record_tick(&book,&mem,&c,&cfg);
+    c.tick+=2;
+    c.pace=110;
+    record_tick(&book,&mem,&c,&cfg);
+    CHECK(book.sections==2 && book.count==1 && book.used.v[SPEED]==110 && !mem.rows[0].ticks);
+    c.tick+=36000;
+    record_tick(&book,&mem,&c,&cfg);
+    CHECK(book.sections==3 && book.count==1 && !mem.rows[0].ticks);
+    ++c.tick;
+    car_stop(&c,TRIAL_END);
+    record_tick(&book,&mem,&c,&cfg);
+    CHECK(!book.active && book.count==2 && mem.rows[1].ticks==1);
+}
+
 int main(void)
 {
-    test_vision();test_controls();test_distance();test_speed();test_storage();
+    test_vision();test_controls();test_distance();test_speed();test_storage();training();
     printf("host assertions: %d passed\n",checks);
     return 0;
 }

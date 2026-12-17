@@ -5,7 +5,7 @@
 
 #define LOG_ROWS 1802
 #define SENSOR_PIXELS (160*30)
-#define REQUEST_BYTES 128
+#define REQUEST_BYTES 160
 #define REPLY_BYTES 464
 #define LOG_INTERVAL 20u
 typedef struct { uint16_t ticks; int16_t data[15]; } Sample;
@@ -23,7 +23,8 @@ typedef struct {
 } Image;
 typedef struct { Sample rows[LOG_ROWS]; Image stop; } FlightMemory;
 typedef struct {
-    uint32_t token;
+    uint32_t token, section_start;
+    uint16_t sections;
     uint16_t count, digest;
     uint8_t active;
     Config used;
@@ -42,6 +43,8 @@ typedef struct {
     const Lane *lane;
     unsigned width;
     const Config *view_cfg;
+    uint32_t radio_session;
+    const char *(*service)(const uint32_t *,int,uint32_t,char *,int *);
 } Snapshot;
 
 uint16_t crc16(const void *bytes, size_t n);

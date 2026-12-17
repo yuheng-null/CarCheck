@@ -1,4 +1,5 @@
 #include "board.h"
+#include "coach.h"
 #include "bmi160.h"
 #include "delay.h"
 #include "encoder.h"
@@ -20,6 +21,10 @@ __attribute__((section(".ccm")))
 #endif
 FlightMemory memory;
 static Car car;
+static Coach coach;
+static Config persisted;
+static unsigned boot_code=1;
+static uint8_t saved_once, last_event;
 static Config cfg;
 static Panel keys;
 static LogBook book;
@@ -41,12 +46,14 @@ static int parked(void)
 
 static int tuning(void)
 {
-    return keys.page==LINK && parked();
+    return !boot_code && keys.page==LINK && parked() && !coach.armed;
 }
 
 void snapshot(Snapshot *out)
 {
     __disable_irq();
+    out->service=NULL;
+    out->radio_session=0;
     out->now=car;
     out->cfg=cfg;
     out->log=book;
@@ -73,7 +80,7 @@ static void freeze_stop(void)
     uint32_t id=book.token;
     int done=car.phase!=DRIVE && car.frame_id && id && id!=memory.stop.id;
     __enable_irq();
-    if (done) photograph(&memory.stop,pixels,CAMERA_FRAME_WIDTH,&before,&lane,&view_cfg,id);
+    if (done) photograph(&memory.stop,pixels,CAMERA_FRAME_WIDTH,&before,&lane,&book.used,id);
 }
 
 int apply_tune(const Config *old,const Config *next)
@@ -95,8 +102,12 @@ void TIM7_IRQHandler(void)
         keys.block=1;
     }
     last_cycles=cycles;
-    panel_tick(&keys,&car,raw_key());
+    int key=raw_key();
+    if (coach.armed && parked() && key!=KEY_NONE && key!=CENTER) supervision_needed(&coach);
+    panel_tick(&keys,&car,key);
+    coach_before(&coach,&car);
     car_tick(&car,&cfg,(uint16_t)TIM5->CNT,(uint16_t)TIM1->CNT);
+    coach_after(&coach,&car,&cfg);
     if (keys.rolling && keys.page==ROLL && parked()) {
         Motor_Coast(MOTOR_1);
         Motor_Coast(MOTOR_2);
@@ -202,12 +213,13 @@ void operate_panel(void)
                 cfg=next;
                 __enable_irq();
                 new_view();
+                last_event=ALIGN_OK;
                 message("WIDTH OK - USE SAVE");
-            } else message("SHOW BOTH EDGES");
+            } else { last_event=ALIGN_FAIL; message("SHOW BOTH EDGES"); }
             break;
         }
         case ROLL_LOCKED: message("TEST BOTH, STOP WHEELS"); break;
-        case ROLL_ABORTED: message("ROLL CANCELLED"); break;
+        case ROLL_ABORTED: last_event=SCALE_CANCEL; message("ROLL CANCELLED"); break;
         case SET_SCALE: {
             Config next=cfg;
             __disable_irq();
@@ -219,13 +231,23 @@ void operate_panel(void)
                 __disable_irq();
                 cfg=next;
                 __enable_irq();
+                last_event=SCALE_OK;
                 message(adjusted?"250 mm/s + PI/FF - USE SAVE":"250 mm/s SET - USE SAVE");
-            } else message("CHECK COUNTS - RETRY 1m");
+            } else { last_event=SCALE_FAIL; message("CHECK COUNTS - RETRY 1m"); }
             break;
         }
         case WRITE_FLASH: {
             static const char *const result[]={"SAVED","FULL","SECTOR IN USE","FLASH ERROR"};
-            message(result[save_board(&cfg)]);
+            int code=save_board(&cfg);
+            last_event=(uint8_t)(FLASH_OK+code);
+            if (code==SAVED) {
+                persisted=cfg;
+                saved_once=1;
+                __disable_irq();
+                coach.required=coach.armed=0;
+                __enable_irq();
+            }
+            message(result[code]);
             break;
         }
         case GO_HOME: notice=NULL; break;
@@ -369,7 +391,9 @@ static void paint(void)
             break;
         }
     }
-    if (camera_uncertain) text(0,192,LCD_RED,"CAM ERROR - RETRY OR RESET",30);
+    if (coach.armed && p.page==HOME) text(0,192,LCD_YELLOW,"BLE TEST - HOLD C TO START",30);
+    else if (coach.required && p.page==HOME) text(0,192,LCD_YELLOW,"PC ARM OR LOCAL SAVE",30);
+    else if (camera_uncertain) text(0,192,LCD_RED,"CAM ERROR - RETRY OR RESET",30);
     else text(0,192,LCD_GREEN,notice && !c.pending && !p.rolling?notice:line,30);
     text(0,208,LCD_WHITE,help,30);
     text(0,224,LCD_CYAN,c.phase==COUNTDOWN?"STARTING - ANY KEY STOP":"UP/DOWN page  Any key stop",30);
@@ -398,18 +422,20 @@ int main(void)
     const volatile uint32_t *uid=(const volatile uint32_t *)0x1fff7a10u;
     identity=(uid[0]*16777619u ^ uid[1])*16777619u ^ uid[2];
     int restored=restore_board(&cfg);
+    if (restored) { persisted=cfg; saved_once=1; }
     keys_init();
     Encoder_Init();
     car_init(&car,(uint16_t)TIM5->CNT,(uint16_t)TIM1->CNT);
     imu=(uint8_t)(BMI160_Init()==STATUS_OK);
     text(0,0,LCD_WHITE,SENSOR_ID==5640?"Camera OV5640":"Camera OV7670",30);
+    links_init();
     CameraApp_Init();
     Camera_ShowReady();
     if (SENSOR_ID==5640 && !exposure(cfg.v[EXPOSURE])) {
         text(0,0,LCD_RED,"EXPOSURE SETUP FAILED",30);
-        for (;;) {}
+        for (;;) boot_wait(217,100);
     }
-    links_init();
+    boot_code=0;
     message(restored?"LOADED - RETEST L/R":"DEFAULTS - RETEST L/R");
     timer_init();
     watchdog_start();
@@ -463,4 +489,162 @@ int main(void)
             display=tick+(live?50:28);
         }
     }
+}
+
+/* The lens or cable may keep the imported driver in its warm-up loop.
+   Service both UARTs with the motors held off, even without a working LCD. */
+void boot_wait(unsigned state,unsigned ms)
+{
+    if (state) boot_code=state;
+    while (ms--) {
+        links_poll();
+        Delay_ms(1);
+    }
+}
+
+static int available(void)
+{
+    return !boot_code && parked() && car.quiet>=10 && keys.released &&
+           !keys.candidate && !keys.stable && !keys.block && !keys.action &&
+           !keys.rolling && raw_key()==KEY_NONE;
+}
+
+int radio_writable(void)
+{
+    return available() && !coach.armed && !car.pending && car.verified==3 &&
+        cfg.v[COUNTS_M] && (keys.page==HOME || keys.page==LINK);
+}
+
+int apply_radio(const Config *old,const Config *next)
+{
+    __disable_irq();
+    int ok=radio_writable() && memcmp(old,&cfg,sizeof(cfg))==0 &&
+        (unsigned)next->v[SPEED]*10000u<=(unsigned)cfg.v[COUNTS_M]*850u;
+    if (ok) {
+        cfg=*next;
+        supervision_needed(&coach);
+    }
+    __enable_irq();
+    return ok;
+}
+
+static void page(unsigned target)
+{
+    /* A remote page change cannot reuse an existing press. */
+    keys.block=1;
+    keys.page=(uint8_t)target;
+    car.pending=0;
+    notice=NULL;
+    last_event=PANEL_IDLE;
+}
+
+/* Called from the foreground only. A signed request can stage a test
+   but cannot press a key, release the brake, save to flash or start. */
+static const char *command(const uint32_t *a,int n,uint32_t session)
+{
+    unsigned op=a[0];
+    if (op==INSPECT && n==1) return NULL;
+    if (op==HALT && n==1) {
+        coach.armed=0;
+        if (!parked()) car_stop(&car,REMOTE_STOP);
+        keys.rolling=0;
+        keys.block=1;
+        if (!boot_code) motors_off();
+        return NULL;
+    }
+    if (op==HEARTBEAT && n==1) {
+        if (coach.armed && !coach_beat(&coach,&car,session)) return "EXPIRED";
+        return NULL;
+    }
+    if (op==ADVANCE && n==3)
+        return coach_next(&coach,&car,session,a[1],a[2])?NULL:"UNSAFE";
+    if (n<2 || !available() || coach.armed) return "BUSY";
+    if (a[1]!=crc16(&cfg,sizeof(cfg))) return "CHANGED";
+    if (op==TO_HOME && n==2) page(HOME);
+    else if (op==TO_LIFT && n==2) page(LIFT);
+    else if (op==TO_ROLL && n==2 && car.verified==3) page(ROLL);
+    else if (op==TO_ALIGN && n==2) page(ALIGN);
+    else if (op==TO_SAVE && n==2 && car.verified==3 && cfg.v[COUNTS_M]) page(SAVE);
+    else if (op==DO_ALIGN && n==2) {
+        if (camera_uncertain || car.good<5 || !car.frame_id ||
+            car.tick-car.frame_tick>=STALE_MS/TICK_MS) return "VIEW";
+        page(ALIGN);
+        keys.action=CALIBRATE;
+    } else if (op==SET_VIEW && n==5 && a[2]<=1 && a[3]<=1 &&
+               a[4]>=10 && a[4]<=100) {
+        cfg.v[MIRROR]=(int16_t)a[2];
+        cfg.v[FLIP]=(int16_t)a[3];
+        cfg.v[CONTRAST]=(int16_t)a[4];
+        page(ALIGN);
+        car.good=car.quality=0;
+        car.frame_id=0;
+        car.road=LOST;
+        memset(&tracker,0,sizeof(tracker));
+    } else if (op==SET_WIRING && n==3 && a[2]<=31) {
+        cfg.v[SWAP]=(int16_t)(a[2]&1);
+        for (int k=0;k<4;++k) cfg.v[M1+k]=(a[2]&(2u<<k))?-1:1;
+        cfg.v[COUNTS_M]=0;
+        car.verified=0;
+        car.position[0]=car.position[1]=0;
+        page(LIFT);
+    } else if (op==SET_PULSE && n==3 && a[2]>=50 && a[2]<=160) {
+        cfg.v[PULSE]=(int16_t)a[2];
+        page(LIFT);
+    } else if (op==SET_EXPOSURE && n==3 && a[2]>=1 && a[2]<=16 && SENSOR_ID==5640) {
+        page(ALIGN);
+        keys.field=EXPOSURE;
+        keys.direction=(int8_t)((int)a[2]-cfg.v[EXPOSURE]);
+        keys.action=NEW_VALUE;
+    } else if (op==STAGE && n==5) {
+        if (camera_uncertain || car.good<5 || car.quality<55 || car.road!=TRACKING ||
+            car.error>18 || car.error< -18 || car.tick-car.frame_tick>=STALE_MS/TICK_MS)
+            return "VIEW";
+        if (!coach_stage(&coach,&car,&cfg,session,a[2],a[3],a[4])) return "UNSAFE";
+        page(HOME);
+    } else return "RANGE";
+    return NULL;
+}
+
+/* BT1 fixed-width public state. Numbers are 16-bit hex except the first
+   four counters which occupy two words each, least significant word first. */
+const char *assist(const uint32_t *a,int n,uint32_t session,char *data,int *len)
+{
+    __disable_irq();
+    const char *error=command(a,n,session);
+    __enable_irq();
+    if (error) return error;
+    if (a[0]==DO_ALIGN || a[0]==SET_EXPOSURE) {
+        operate_panel();
+        if ((a[0]==DO_ALIGN && last_event!=ALIGN_OK) ||
+            (a[0]==SET_EXPOSURE && (camera_uncertain || (unsigned)cfg.v[EXPOSURE]!=a[2]))) return "VIEW";
+    }
+    __disable_irq();
+    const Lap *l=&coach.last;
+    uint32_t tick=car.tick, age=car.tick-car.frame_tick;
+    unsigned dirt=!saved_once || memcmp(&persisted,&cfg,sizeof(cfg));
+    uint16_t fields[]={
+        (uint16_t)tick,(uint16_t)(tick>>16),(uint16_t)book.token,(uint16_t)(book.token>>16),
+        (uint16_t)l->duration,(uint16_t)(l->duration>>16),
+        (uint16_t)car.frame_id,(uint16_t)(car.frame_id>>16),
+        car.phase,car.reason,car.road,(uint16_t)(car.error+160),car.quality,
+        (uint16_t)(age>6000?30000:age*5),car.verified,car.pending,keys.page,keys.rolling,
+        car.quiet,(uint16_t)available(),(uint16_t)boot_code,last_event,(uint16_t)dirt,
+        coach.required,coach.armed,coach.driving,coach.gates,coach.laps,coach.max_laps,
+        coach.speed,coach.ceiling,coach.request,coach.finishing,coach.confirmed,
+        book.count,book.sections,crc16(&cfg,sizeof(cfg)),l->speed,
+        (uint16_t)l->first_mm,(uint16_t)l->second_mm,l->flags,l->error_p95,l->peak,
+        l->weak_pm,l->rail_pm,l->edge_pm,l->max_age,(uint16_t)camera_uncertain,
+        (uint16_t)car.wheel[0].delta,(uint16_t)car.wheel[1].delta,
+        (uint16_t)car.wheel[0].pwm,(uint16_t)car.wheel[1].pwm,
+        coach.proposal,coach.best,(uint16_t)coach.best_time,(uint16_t)(coach.best_time>>16),
+        coach.verdict,coach.missed,(uint16_t)car.turn,(uint16_t)car.wheel[0].goal,
+        (uint16_t)car.wheel[1].goal,(uint16_t)car.yaw
+    };
+    __enable_irq();
+    static const char hex[]="0123456789ABCDEF";
+    int j=0;
+    for (unsigned i=0;i<sizeof(fields)/sizeof(fields[0]);++i)
+        for (int b=12;b>=0;b-=4) data[j++]=hex[(fields[i]>>b)&15];
+    *len=j;
+    return NULL;
 }

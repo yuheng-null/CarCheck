@@ -2,6 +2,8 @@
 import argparse
 import ctypes as C
 import json
+from hashlib import sha256
+import shutil
 from functools import cache
 from pathlib import Path
 import subprocess
@@ -23,6 +25,20 @@ class Lane(C.Structure):
                 [(k, C.c_uint8) for k in 'state quality threshold contrast rows wide span_n span_f guided'.split()])
 
 
+def kit_library():
+    """The private Win64 kit ships a matching CPU build for trackside laptops."""
+    manifest = ROOT / 'SHA256SUMS.txt'
+    lib = ROOT / 'offline/vision.dll'
+    if not manifest.is_file() or not lib.is_file():
+        return None
+    hashes = {name: digest for digest, name in
+              (s.split('  ', 1) for s in manifest.read_text(encoding='utf-8').splitlines())}
+    for item in ('offline/vision.dll', 'core/lane.c', 'core/settings.c', 'core/car.h', 'tools/replay.py'):
+        if hashes.get(item) != sha256((ROOT/item).read_bytes()).hexdigest():
+            raise ValueError('Field kit replay inputs changed. Use a native 64-bit GCC or a verified kit.')
+    return lib
+
+
 @cache
 def compile_estimator():
     out = ROOT/'build'
@@ -30,8 +46,17 @@ def compile_estimator():
     lib = out/('vision.dll' if sys.platform == 'win32' else 'vision.so')
     # Older MinGW cannot round-trip a Unicode project or TEMP directory.
     # Write intermediates next to the output and give GCC relative paths.
-    subprocess.run(['gcc', '-save-temps=obj', '-O2', '-shared', '-fPIC', '-std=c11', '-Icore', 'core/lane.c',
-                    'core/settings.c', '-o', str(lib.relative_to(ROOT))], cwd=ROOT, check=True)
+    if sys.platform == 'win32' and not shutil.which('gcc'):
+        lib = kit_library()
+        if lib is None:
+            raise ValueError('Image replay needs a native 64-bit GCC or the offline Win64 kit.')
+    else:
+        try:
+            subprocess.run(['gcc', '-save-temps=obj', '-O2', '-shared', '-fPIC', '-std=c11', '-Icore',
+                            'core/lane.c', 'core/settings.c', '-o', str(lib.relative_to(ROOT))],
+                           cwd=ROOT, check=True)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError('Failed to build the C estimator. Check native GCC and sources.') from exc
     engine = C.CDLL(str(lib))
     engine.analyze.argtypes = [C.POINTER(Tracker), C.c_void_p, C.c_void_p, C.c_int, C.POINTER(Lane)]
     engine.analyze.restype = None

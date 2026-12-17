@@ -33,17 +33,25 @@ static void sample(Sample *r, const Car *c)
 
 void record_tick(LogBook *b, FlightMemory *mem, const Car *c, const Config *cfg)
 {
-    if (c->phase==DRIVE && !b->active) {
+    /* Preserve one exact, constant-speed section in CCM. A long supervised
+       session is also streamed on the host and has per-lap aggregates. */
+    int active_speed=c->pace ? c->pace : cfg->v[SPEED];
+    if (c->phase==DRIVE && (!b->active || b->used.v[SPEED]!=active_speed ||
+        c->tick-b->section_start>=LIMIT_MS/TICK_MS)) {
+        b->sections=b->active?(uint16_t)(b->sections+1):1;
+        b->section_start=c->tick;
         b->active=1;
         b->count=0;
         b->digest=0xffff;
         b->used=*cfg;
+        b->used.v[SPEED]=(int16_t)active_speed;
         if (++b->token==0) ++b->token;
     }
     if (!b->active) return;
-    if ((c->tick-c->start)%LOG_INTERVAL==0 || c->phase!=DRIVE) {
+    if ((c->tick-b->section_start)%LOG_INTERVAL==0 || c->phase!=DRIVE) {
         if (b->count<LOG_ROWS) {
             sample(&mem->rows[b->count],c);
+            mem->rows[b->count].ticks=(uint16_t)(c->tick-b->section_start);
             b->digest=extend(b->digest,&mem->rows[b->count],sizeof(Sample));
             ++b->count;
         }
@@ -106,8 +114,8 @@ static int part(char *dst, const void *ptr, uint32_t index, int n, int elements)
 }
 
 /* LF removed by the UART reader. Request and reply have CRC-16/CCITT-FALSE.
-   All commands except W are observational. The caller rechecks the local key
-   state and expected config at the commit point. There is no motion opcode. */
+   J is available only inside an authenticated radio envelope. Nothing
+   on either UART starts the vehicle or writes Flash. */
 int respond(const char *request, char *reply, const Snapshot *s, const FlightMemory *ram,
             int (*apply)(const Config *, const Config *))
 {
@@ -162,6 +170,9 @@ int respond(const char *request, char *reply, const Snapshot *s, const FlightMem
             if (!error && !apply(&s->cfg,&next)) error="BUSY";
             if (!error) len=snprintf(data,32,"%u",(unsigned)crc16(&next,sizeof(next)));
         }
+    } else if (op=='J' && n) {
+        if (!s->service || !s->radio_session) error="LOCKED";
+        else error=s->service(arg,n,s->radio_session,data,&len);
     } else if (op=='S' && !n) {
         if (b->active) error="RUNNING";
         else if (!b->count) error="EMPTY";

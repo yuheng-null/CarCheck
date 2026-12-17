@@ -1,4 +1,5 @@
 #include "car.h"
+#include "coach.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,7 +14,7 @@ void car_init(Car *c, uint16_t cnt1, uint16_t cnt2)
 
 void car_stop(Car *c, int reason)
 {
-    c->phase=(reason==NONE || reason==USER_STOP) ? PARK : FAULT;
+    c->phase=(reason==NONE || reason==USER_STOP || reason==TRIAL_END || reason==REMOTE_STOP) ? PARK : FAULT;
     c->reason=(uint8_t)reason;
     c->base=0;
     c->ceiling=ranges[SPEED].hi*10;
@@ -65,6 +66,7 @@ void car_frame(Car *c, const Lane *lane, uint32_t id)
     c->frame_id=id;
     c->frame_tick=c->tick;
     c->error=lane->error;
+    c->near_error=lane->near_error;
     c->bend=lane->bend;
     c->quality=lane->quality;
     c->road=lane->state;
@@ -110,13 +112,14 @@ static void steer(Car *c, const int16_t *v)
     int amount=bounded(abs(c->turn)/4+c->bend*2,0,100);
     if (c->road==CROSS) amount=50;
     if (c->road==PARTIAL) amount=100;
-    int want=v[SPEED]*10*(10000-v[SLOW]*amount)/10000;
+    int speed=c->pace ? c->pace : v[SPEED];
+    int want=speed*10*(10000-v[SLOW]*amount)/10000;
     /* Reserve steering authority. If a wheel runs out of PWM, lower the
        common speed target; creeping back up is slower than backing off. */
     int cap=v[LIMIT]-8;
     if (c->wheel[0].pwm>=cap || c->wheel[1].pwm>=cap)
         c->ceiling=(int16_t)bounded(c->base-20,100,c->ceiling);
-    else if (c->ceiling<v[SPEED]*10) ++c->ceiling;
+    else if (c->ceiling<speed*10) ++c->ceiling;
     if (want>c->ceiling) want=c->ceiling;
     c->base=(int16_t)bounded(want,c->base-80,c->base+22);
     int delta=c->base*c->turn/1000;
@@ -124,7 +127,7 @@ static void steer(Car *c, const int16_t *v)
     c->wheel[1].goal=(int16_t)(c->base-delta);
 }
 
-static int velocity(Wheel *w, const int16_t *v, int side)
+static int velocity(Wheel *w, const int16_t *v, int side, int speed)
 {
     int d=w->delta;
     if (d<0) w->reverse=(uint16_t)(w->reverse-d);
@@ -135,7 +138,7 @@ static int velocity(Wheel *w, const int16_t *v, int side)
     if (!d && w->goal>0) ++w->stopped;
     else w->stopped=0;
     if (w->stopped>=(w->pwm>=45 ? 25 : 50)) return STALLED;
-    if (d>12+v[SPEED]*2/10) ++w->fast;
+    if (d>12+speed*2/10) ++w->fast;
     else w->fast=0;
     if (w->fast>=4) return OVERSPEED;
 
@@ -172,7 +175,7 @@ void car_tick(Car *c, const Config *cfg, uint16_t cnt1, uint16_t cnt2)
         }
     }
     if (c->phase==DRIVE) {
-        if (age>=LIMIT_MS/TICK_MS) car_stop(c,TIMEOUT_STOP);
+        if (age>=(c->pace ? PRACTICE_MS : LIMIT_MS)/TICK_MS) car_stop(c,TIMEOUT_STOP);
         else if (c->road==LOST) car_stop(c,NO_ROAD);
         else {
             /* Only sustained good tracking earns a fresh ambiguity budget. */
@@ -233,7 +236,7 @@ void car_tick(Car *c, const Config *cfg, uint16_t cnt1, uint16_t cnt2)
             else if (c->jog_counts[side]<=-3) car_stop(c,WRONG_SIGN);
         }
         if (c->phase==DRIVE) {
-            int reason=velocity(&c->wheel[side],v,side);
+            int reason=velocity(&c->wheel[side],v,side,c->pace ? c->pace : v[SPEED]);
             if (reason!=NONE) car_stop(c,reason);
         }
     }

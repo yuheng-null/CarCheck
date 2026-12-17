@@ -1,4 +1,4 @@
-"""Integration using LoopTrial 0.3 and the car's production CC1 endpoint."""
+"""Integration using LoopTrial 0.4 and the car's production CC1 endpoint."""
 import binascii
 import contextlib
 import json

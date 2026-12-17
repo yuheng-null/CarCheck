@@ -5,7 +5,10 @@
 /Project/*
 !/Project/CarCheck.sct
 /local/
+*.key
+cc_pair.h
 /lab/
+/offline/
 .venv/
 __pycache__/
 .pytest_cache/

@@ -72,13 +72,13 @@ class SCCB:
             self.count += 1
 
 
-def frame():
+def frame(offset=6):
     pixels = bytearray()
     for y in range(120):
         span = int((62+56*(y-36)/64))
         for x in range(160):
             # Sensor is mounted upside down. Lane is 6 pixels to the right.
-            on = abs(x-86) < span/2
+            on = abs(x-80-offset) < span/2
             level = (26 if on else 4) + (x+3*y)%3
             pixels.extend(struct.pack("<H", level*0x841))
     return b"".join(pixels[i:i+2] for i in range(len(pixels)-2, -1, -2))
@@ -105,6 +105,10 @@ class Board(Target):
         self.put(B, 0xFFFF)
         self.put(E, 0xFFFF)
         self.cpu.mem_map(DCMI, 4096)
+        self.cpu.mem_map(0x50060000,4096)
+        self.put(0x50060804,1)
+        self.words=0
+        self.cpu.hook_add(UC_HOOK_MEM_READ,self.entropy,begin=0x50060808,end=0x5006080B)
         self.cpu.mem_map(0x1FFF7000, 4096)
         self.cpu.mem_write(0x08060000, b"\xff"*131072)
         # SPI3 ready, SPI2 ready but with no matching IMU identity.
@@ -119,6 +123,10 @@ class Board(Target):
             if name in self.sym:
                 address = self.sym[name] & ~1
                 self.cpu.hook_add(UC_HOOK_CODE, self.display, name, begin=address, end=address)
+
+    def entropy(self,cpu,access,addr,size,value,data):
+        self.words+=1
+        self.put(addr,0x10293847+self.words)
 
     def read_gpio(self, cpu, offset, size, data):
         if offset == 0xC10:
@@ -195,7 +203,7 @@ class Board(Target):
     def boot(self, stop_at=""):
         self.stop_at = stop_at
         pc = self.sym["main"] | 1
-        target = self.sym["links_poll"] & ~1
+        target = END if stop_at else self.sym["links_poll"] & ~1
         try:
             self.cpu.emu_start(pc, target, timeout=20000000)
             assert [self.get(a) for a in PWM] == BRAKE
@@ -223,6 +231,16 @@ class Board(Target):
         assert (r[0x3500]*65536+r[0x3501]*256+r[0x3502]) == 16*541
         assert r[0x3503] & 1 and r[0x3008] == 2
 
+    def boot_error_link(self, message):
+        # Continue beyond the intercepted display call, into the actual
+        # error retry loop. Camera setup must service the radio here.
+        self.boot(message)
+        self.stop_at = ""
+        endpoint = self.sym["links_poll"] & ~1
+        self.cpu.emu_start(self.cpu.reg_read(UC_ARM_REG_LR)|1, endpoint, timeout=3000000)
+        assert self.cpu.reg_read(UC_ARM_REG_PC) == endpoint
+        self.sp -= 1024
+
     def advance(self):
         # Resume at links_poll and stop at the same point of the next iteration.
         cpu = self.cpu
@@ -239,22 +257,9 @@ class Board(Target):
         return super().tick(key,left,right,False,late)
 
     def serial(self, radio, op, corrupt=False):
-        address,irq = ((0x40004800,"USART3_IRQHandler") if radio else (0x40011000,"USART1_IRQHandler"))
         cmd = ("@256 " + op).encode()
         check = binascii.crc_hqx(cmd, 65535) ^ int(corrupt)
-        for b in cmd + f"*{check:04X}\n".encode():
-            self.put(address, 0x20)
-            self.put(address+4, b)
-            self.call(irq)
-        self.call("links_poll")
-        self.call("links_poll")
-        answer = bytearray()
-        while self.get(address+12) & 0x80:
-            self.put(address, 0x80)
-            self.call(irq)
-            if self.get(address+12) & 0x80:
-                answer.append(self.get(address+4)&255)
-            assert len(answer)<464
+        answer=self.exchange(cmd + f"*{check:04X}\n".encode(),radio)
         if corrupt:
             assert not answer
             return None
@@ -262,10 +267,28 @@ class Board(Target):
         assert crc == f"{binascii.crc_hqx(body,65535):04X}\n".encode() and body.startswith(b"@256 ")
         return body.decode().split()[1:]
 
+    def exchange(self, request, radio=True):
+        address,irq = ((0x40004800,"USART3_IRQHandler") if radio else (0x40011000,"USART1_IRQHandler"))
+        for b in request:
+            self.put(address, 0x20)
+            self.put(address+4, b)
+            self.call(irq)
+        for _ in range(4):
+            self.call("links_poll")
+        answer = bytearray()
+        while self.get(address+12) & 0x80:
+            self.put(address, 0x80)
+            self.call(irq)
+            if self.get(address+12) & 0x80:
+                answer.append(self.get(address+4)&255)
+            assert len(answer)<464
+        return bytes(answer)
+
 
 def exercise(path):
     m=Board(path)
     m.boot()
+    assert m.words==5
     m.advance()
     assert len(m.targets)==2
     assert m.serial(False,"H")[:5]==["OK","CC1","F407VE","1","5640"]

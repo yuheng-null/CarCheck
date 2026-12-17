@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
-from board import ROOT, SENSORS, DEFINES, INCLUDES, groups
+from board import ROOT, SENSORS, DEFINES, INCLUDES, groups, pairing
 
 
 def tool(name):
@@ -51,6 +51,7 @@ def check(elf, binary, sensor):
 
 
 def fingerprint():
+    pairing()
     digest = hashlib.sha256()
     paths = [ROOT/'tools'/n for n in ['build.py','board.py','f407.ld']]
     for name in ['core','firmware','bsp']:

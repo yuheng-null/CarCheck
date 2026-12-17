@@ -47,7 +47,8 @@ int learn_width(Config *cfg, const Lane *lane, int width, const uint8_t *gray);
 
 enum { PARK, COUNTDOWN, DRIVE, JOG_L, JOG_R, FAULT };
 enum { NONE, USER_STOP, NO_FRAME, NO_ROAD, WRONG_SIGN, STALLED, OVERSPEED,
-       LONG_CROSS, TIMEOUT_STOP, NOT_READY, UNCHECKED, BAD_TICK, CABLE, MOVING, OTHER_WHEEL };
+       LONG_CROSS, TIMEOUT_STOP, NOT_READY, UNCHECKED, BAD_TICK, CABLE, MOVING, OTHER_WHEEL,
+       BLE_LOST, TRIAL_END, REMOTE_STOP, NEED_ARM, GATE_ERROR, EDGE_RISK };
 typedef struct {
     int32_t sum, filter;
     int16_t goal, delta, pwm;
@@ -61,7 +62,8 @@ typedef struct {
     uint32_t cross_counts;
     int32_t position[2];
     int16_t jog_counts[2];
-    int16_t error, last_error, turn, bend, base, yaw, ceiling;
+    int16_t error, last_error, turn, bend, base, yaw, ceiling, near_error;
+    uint16_t pace; /* Supervised training override. Zero in ordinary drives. */
     uint8_t phase, reason, road, good, quality, slope_ready, half, verified, pending, quiet, guided;
 } Car;
 

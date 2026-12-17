@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>CarCheck · 西海岸 PVC 赛道</title>
+<style>
+:root{--fg:#182936;--muted:#596f7c;--teal:#007768;--line:#d6e0e1;--paper:#f1f5f4;--ink:#122a3a;--mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace;--accent:#bdf67f}
+*{box-sizing:border-box}
+body{margin:0;color:var(--fg);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;background:var(--paper);font-variant-numeric:tabular-nums}
+.wrap{max-width:1496px;padding:0 clamp(16px,3vw,52px);margin:auto}
+header,.head,.tools,.row,.tabs,.controls,.brand,.tag,.key,.title{display:flex;align-items:center}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.head{width:100%;min-height:66px;gap:20px}
+.brand{font-size:22px;letter-spacing:-.04em;font-weight:790;gap:9px}
+.brand svg{width:36px;height:36px}
+.head .context{border-left:1px solid #d4dadc;padding-left:20px;color:var(--muted);font-weight:600}
+.grow{flex:1}
+.tag{color:var(--teal);font-size:12px;font-weight:650;gap:8px}
+.dot{background:currentColor;width:7px;height:7px;border-radius:50%;display:inline-block}
+button,select,.file{background:white;color:inherit;font:inherit;font-weight:580;line-height:1;padding:0 14px;height:38px;border:1px solid #cfdadd;border-radius:9px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .16s}
+button:hover,select:hover,.file:hover{background:#f3f8f7;border-color:#839da3}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid #009b8a;outline-offset:2px}
+button svg,.file svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+button.text{background:none;border:0;padding:0 4px;color:var(--teal)}
+.title{gap:16px;flex-wrap:wrap;margin:21px 0 17px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(21px,2vw,29px);letter-spacing:-.03em;font-weight:770}
+h2{font-size:16px;font-weight:700;letter-spacing:.01em}
+h3{font-size:14px}
+.small,small,.sub{font-size:12px;color:var(--muted)}
+.mono,.metrics b,.numeral,.hud b,.stats b,td{font-family:var(--mono);font-weight:600}
+.tabs{padding:3px;background:#e0e8e7;border-radius:10px}
+.tabs button{height:32px;border:none;color:#49606c;background:transparent;border-radius:7px;font-size:13px}
+.tabs button.active{color:var(--fg);background:white;box-shadow:0 1px 4px #25454e16}
+.tools,.controls{gap:8px;flex-wrap:wrap}
+.row{gap:10px}
+.row>h2{margin-right:auto}
+.workspace{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(424px,1fr);gap:16px;align-items:stretch}
+.box{background:white;border:1px solid var(--line);border-radius:16px;padding:16px 19px;min-width:0;overflow:hidden}
+.track{border:0;background:var(--ink);color:white;display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:17px;position:relative}
+.map{position:relative;flex:1;min-height:clamp(456px,55vh,680px);background:radial-gradient(ellipse at 55% 40%,#1c4157,#102634 91%);isolation:isolate}
+#world{position:absolute;display:block;width:100%;height:100%;inset:0}
+.hud{position:absolute;top:17px;left:19px;pointer-events:none;padding:0;color:#b7d1dc;font-size:12px}
+.hud b{display:block;color:#fff;font-size:35px;letter-spacing:-.03em;line-height:1.13}
+.hud .unit{color:#9ebdc7;font:12px var(--mono);margin-left:5px}
+.flag{position:absolute;right:16px;top:17px;padding:6px 11px;font-size:12px;color:var(--accent);border-radius:22px;background:#0a1b29cc;display:flex;align-items:center;gap:7px}
+.flag.alarm{color:#ffc387}
+.overlay{position:absolute;bottom:12px;left:18px;right:18px;display:flex;align-items:center;gap:15px;color:#d9e7ec;font-size:12px;pointer-events:none}
+.key{gap:5px}
+.key i{width:14px;height:3px;display:block;background:#32e6b6;border-radius:3px}
+.key:nth-child(2) i{background:#ffb760}
+.readouts{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:1px;padding:12px 0;color:#b9ccda;background:#102534}
+.readouts>div{padding:0 6px 0 17px;border-right:1px solid #2a4251;font-size:12px}
+.readouts>div:last-child{border-right:none}
+.readouts b{font:600 clamp(18px,1.8vw,25px)/1.35 var(--mono);color:white;display:inline-block;margin-top:3px}
+.readouts sup{font:12px var(--mono);vertical-align:baseline;margin-left:4px}
+.readouts span{display:block}
+#minMargin{color:var(--accent)}
+.controls{padding:14px 16px;background:#fff;color:var(--fg);border:1px solid var(--line);border-top:0;border-radius:0 0 17px 17px}
+.primary{background:var(--teal);border-color:var(--teal);color:white;font-weight:650;min-width:115px}
+.primary:hover{background:#006458}
+.primary svg{fill:currentColor;stroke-width:0}
+.rail{display:grid;grid-template-rows:auto auto minmax(185px,1fr);gap:14px;min-width:0}
+.sense{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(145px,1fr);gap:16px;align-items:center;margin-top:12px}
+#sensor{display:block;width:100%;background:#182832;border-radius:9px;aspect-ratio:4/3;image-rendering:pixelated}
+.state{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;background:#e4f5ed;border-radius:6px;font-size:12px;color:var(--teal);font-weight:650}
+.state.bad{color:#a14c19;background:#fff1df}
+.metrics{display:grid;gap:9px;align-items:center}
+.metrics div{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:13px}
+.metrics b{color:var(--fg);margin-left:auto;font-size:18px}
+.metrics .legend{border-top:1px solid var(--line);padding-top:9px;font-size:11px;justify-content:space-between}
+.key b.color{width:7px;height:7px;border-radius:50%;margin-right:4px}
+#chart{display:block;width:100%;height:91px;margin:5px 0 2px}
+#driveLabel{color:var(--teal)}
+#duty{font-size:12px;white-space:nowrap}
+#courseNote{font-size:13px;min-height:20px}
+.lap-box{display:flex;flex-direction:column;gap:10px}
+.tablebox{max-height:176px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:13px}
+td,th{padding:6px 5px;border-bottom:1px solid #e8eeee}
+th{color:var(--muted);font-weight:500;font-size:12px;position:sticky;top:0;background:white}
+td:first-child,th:first-child{text-align:left;padding-left:1px}
+td:last-child{font:12px system-ui;color:var(--teal)}
+tr.warning td:last-child{color:#a74c0b}
+.notice{background:#f0f7f5;border-radius:9px;color:#305d57;display:flex;align-items:center;gap:8px;padding:10px 13px;font-size:13px;line-height:1.6;margin-top:auto}
+.notice.alert{background:#fff3e4;color:#924609}
+#notify{display:none}
+#notify.show{display:block;margin-bottom:16px;background:#fce8d9;color:#8d390a;border-radius:8px;padding:10px}
+#settings{margin:16px 0}
+.sliders{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 30px;margin-top:17px}
+.sliders label{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;color:#374f5d;gap:6px}
+.sliders output{font:600 14px var(--mono);color:var(--teal)}
+input{accent-color:var(--teal)}
+input[type=range]{margin:2px 0;width:100%;grid-column:1/-1;cursor:pointer}
+input[type=checkbox]{width:15px;height:15px}
+.smallbtn{font-size:12px;height:32px;padding:0 10px}
+.fault{background:#fff;color:#984c21;border-color:#ead5c7}
+.fault.engaged{background:#ffebd9}
+.controls .fault{font-size:13px}
+.settingsTitle{flex-wrap:wrap}
+.settingsTitle h2{white-space:nowrap;margin-right:8px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:18px;border-top:1px solid var(--line);padding-top:15px;font-size:13px}
+footer{padding:0 0 30px;font-size:12px;color:var(--muted);line-height:1.8}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--teal);display:inline-block;font-weight:600}
+pre{white-space:pre-wrap;font-size:12px;max-width:78ch}
+a{color:var(--teal)}
+.file{position:relative}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+#events{padding-left:0;max-height:220px;overflow:auto;list-style:none}
+#events li{padding:4px;border-bottom:1px solid var(--line)}
+#events time{font-family:var(--mono);display:inline-block;width:80px;color:var(--teal)}
+@media(max-width:1180px){.workspace{grid-template-columns:minmax(0,1.21fr) minmax(380px,1fr)}.controls{gap:7px;padding:12px}.controls button,.controls select{padding:0 10px}.primary{min-width:102px}.box{padding:14px}.metrics{gap:6px}.sense{gap:12px}.controls .fault{font-size:12px}}
+@media(max-width:970px){.workspace{grid-template-columns:1fr}.rail{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-items:start}.lap-box{grid-column:span 2}.sense{grid-template-columns:minmax(0,1.1fr) minmax(122px,1fr)}.map{min-height:540px}.sliders{grid-template-columns:repeat(3,1fr)}.title{gap:10px}.head .context{display:none}.hud b{font-size:28px}}
+@media(max-width:720px){.rail{display:flex;flex-direction:column;align-items:stretch}.sliders{grid-template-columns:1fr 1fr;gap:16px}.wrap{padding:0 12px}.title{margin:14px 0}.head{min-height:56px;gap:10px}.brand{font-size:19px}.brand svg{width:32px}.head button{font-size:12px}.tag{display:none}.map{min-height:max(378px,100vw)}.title .tools{width:100%;gap:6px}.tools button,.tools select,.tools .file{font-size:12px;padding:0 10px;height:34px}.readouts>div{padding:0 0 0 8px;font-size:11px}.readouts b{font-size:17px;letter-spacing:-.02em}.readouts sup{margin-left:2px;font-size:10px}.overlay{font-size:11px;gap:9px;left:12px;right:12px}.hud{top:11px;left:12px;font-size:11px}.hud b{font-size:22px}.flag{right:10px;top:10px}.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.controls .grow{display:none}.controls button,.controls select{height:35px;min-width:0;font-size:12px;padding:0 7px}.controls #play{min-width:0}.box{padding:14px}.rail,.workspace{gap:12px}.sliders label{font-size:12px}.sliders output{font-size:12px}.file{font-size:12px}.meta{gap:8px}.title .tabs{margin-left:auto}.title .grow{display:none}.settingsTitle .sub{width:100%;order:4}.metrics b{font-size:16px}#settings .grow{display:none}.settingsTitle h2{flex:1}}
+</style>
+</head>
+<body>
+<header><div class="head wrap">
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#103c40"/><path d="M29 10H17A7 7 0 0 0 10 17v7c0 4 2 6 6 6h8q6 0 6-6v-3q0-4-5-4h-4q-4 0-4 4v2" fill="none" stroke="#c2f88a" stroke-width="4" stroke-linecap="round"/><circle cx="29" cy="10" r="2.4" fill="#42dcbc"/></svg>CarCheck</div>
+  <div class="context">差速车循迹仿真</div><span class="grow"></span>
+  <span class="tag"><i class="dot"></i>离线模拟 · 不连接实车</span>
+  <button id="download"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出数据</button>
+</div></header>
+<main class="wrap">
+  <div class="title">
+    <h1 id="name">西海岸 · PVC 赛道</h1>
+    <span class="grow"></span>
+    <div class="tabs" aria-label="试验模式"><button class="active" id="auto">连续提速</button><button id="single">单圈</button></div>
+    <div class="tools">
+      <select id="direction" aria-label="行驶方向"><option value="0">正向</option><option value="1">反向</option></select>
+      <select id="scenario" aria-label="模拟工况"><option value="normal">标准工况</option><option value="shadow">阴影与打滑</option><option value="soft">慢电机与延迟</option><option value="dark">弱光压力测试</option><option disabled value="custom">自定义工况</option></select>
+      <button id="settingsGo"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 18h10m4 0h4M3 12h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>参数</button>
+    </div>
+  </div>
+  <div id="notify" role="alert"></div>
+  <div class="workspace">
+    <section class="track">
+      <div class="map">
+        <canvas id="world" aria-label="估算赛道、行车轨迹与模拟摄像头视野"></canvas>
+        <div class="hud">模拟车速<b><span id="velocity">0</span><span class="unit">mm/s</span></b></div>
+        <div class="flag" id="flag"><i class="dot"></i><span id="state">就绪</span></div>
+        <div class="overlay"><span class="key"><i></i>轨迹</span><span class="key"><i></i>视野</span><span class="grow"></span><span id="dim"></span></div>
+      </div>
+      <div class="readouts">
+        <div><span>行驶时间</span><b id="clock">00:00.0</b></div>
+        <div><span id="lapTitle">计时圈</span><b id="lap">0</b><sup id="lapUnit">圈</sup></div>
+        <div><span>直道目标</span><b id="target">—</b><sup>mm/s</sup></div>
+        <div title="当前模拟全程最小值。估计外轮缘和前支点到本分支边缘的距离。"><span>最小余量</span><b id="minMargin">—</b><sup>mm</sup></div>
+      </div>
+      <div class="controls">
+        <button class="primary" id="play">开始仿真</button>
+        <button id="reset" title="按当前设置回到起点"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>重置</button>
+        <select id="rate" aria-label="仿真倍速"><option value="1">1×</option><option value="4">4×</option><option selected value="16">16×</option><option value="64">64×</option><option value="128">128×</option></select>
+        <button id="skip" title="跑到下一圈结束自动暂停">跑完本圈</button>
+        <span class="grow"></span><button class="fault" id="drop" title="停止模拟蓝牙心跳">模拟断联</button><button class="fault" id="blind" title="遮挡模拟摄像头">遮住镜头</button>
+      </div>
+    </section>
+    <div class="rail">
+      <section class="box">
+        <div class="row"><h2>摄像头视野</h2><span class="small mono">OV5640 · 160 × 120</span><span class="state" id="road"></span></div>
+        <div class="sense">
+          <canvas id="sensor" width="480" height="360" aria-label="每四行显示一行，叠加固件识别的左右边界和中点"></canvas>
+          <div class="metrics">
+            <div>横向误差<b id="err"></b>px</div><div>识别质量<b id="quality"></b>%</div>
+            <div>转向差速<b id="turn"></b>‰</div><div>已用帧龄<b id="age"></b>ms</div>
+            <div class="legend"><span class="key"><b class="color" style="background:#13a3ce"></b>左右边缘</span><span class="key"><b class="color" style="background:#ef6c1a"></b>中点</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="box">
+        <div class="row"><h2>轮速与输出</h2><span id="driveLabel" class="mono small">左轮 / 右轮</span></div>
+        <canvas id="chart" aria-label="最近十秒的模拟左右轮速度，毫米每秒"></canvas>
+        <div class="row small"><span class="key"><i style="background:#008b85"></i>左轮</span><span class="key"><i style="background:#ce781e"></i>右轮</span><span class="grow"></span><span class="mono" id="duty"></span></div>
+      </section>
+      <section class="box lap-box">
+        <div class="row"><h2 id="timing">计时与提速</h2><span class="small" id="gate"></span></div>
+        <div class="tablebox"><table><thead><tr><th>圈</th><th>目标 mm/s</th><th>耗时 s</th><th title="不含十字的横向误差绝对值第 95 百分位">P95 px</th><th>判断</th></tr></thead><tbody id="laps"></tbody></table></div>
+        <div class="notice" id="courseNote" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+  <section id="settings" class="box">
+    <div class="row settingsTitle"><h2>试验参数</h2><p class="sub">改动后从起点重算。连续提速每档需两圈合格，换速圈单记。</p><span class="grow"></span>
+      <button class="text" id="restore">恢复默认</button><button class="smallbtn" id="replay">按设置重跑</button>
+    </div>
+    <div class="sliders" id="sliders"></div>
+    <div class="meta">
+      <label class="row"><input type="checkbox" id="shadow">局部阴影</label><span class="grow"></span>
+      <button class="smallbtn" id="original">恢复西海岸</button>
+      <button class="smallbtn" id="csvMap">导出中心线</button>
+      <label class="file smallbtn">载入赛道 CSV<input id="csv" type="file" accept=".csv,text/csv" aria-label="从本地载入赛道 CSV"></label>
+      <button class="smallbtn" id="exportReport">导出报告 JSON</button>
+    </div>
+    <details><summary>本轮事件记录</summary><ol id="events"></ol></details>
+  </section>
+  <footer>
+    <p>按照片估算的闭合路线，十字直行，环岛已遮盖。模拟采用 132 mm 轮距和 2,621 计数/米。余量取两侧轮缘和前支点的模型最小值，实际考核以现场轮胎为准。</p>
+    <p>连续模式从第一次通过十字后开始计时，之后每两次通过计一圈，按长短路段复核。单圈模式用地面真值判断回到起点。模拟终止时不估算惯性滑行。</p>
+    <details><summary>模型说明、导入格式和软件许可</summary>
+      <p>虚拟摄像头按平面透视生成灰度扫描行，每四行采一行，预览纵向重复显示。蓝色边缘点和橙色中点来自 C 程序。控制周期 5 ms，轮速采样 10 ms，图像周期 20 ms。帧龄表示固件收帧后的时间，不含投影延迟。心跳间隔固定为 400 ms，未模拟 GATT 传输。空格键播放或暂停。</p>
+      <p>导入两列无标题 CSV，每行一个中心点 x,y，单位米，右为 x 正向，下为 y 正向。从起点沿路线依次填写，末点连回首点。如果没有一长一短两段十字通行，请选单圈模式。文件只在本机读取。</p>
+      <p>固件算法来自 <a href="https://github.com/yuheng-null/CarCheck">CarCheck</a>，模型指纹 <span class="mono" id="build"></span>。电机和偏航动力学取自 <a href="https://github.com/18439114865a-beep/leitingzhiche/tree/a7237f925f43aabab47ce10a30241184779a3b5d">leitingzhiche</a>，通过 LoopTrial 提供。下列许可适用于该部分。</p>
+      <pre>@@LICENSE@@</pre>
+    </details>
+  </footer>
+</main>
+<script>
+'use strict';
+const wasmBuild="@@HASH@@";
+@@MOTOR@@
+@@MODEL@@
+@@UI@@
+</script>
+</body>
+</html>

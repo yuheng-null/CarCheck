@@ -51,6 +51,17 @@ def checks(options):
         py("tools/flash.py")  # offline verification, no arguments
         for file in ("tests/arm.py", "tests/boot.py"):
             py(file, *(["--keil"] if options.keil else []))
+        if options.link:
+            py("tests/test_radio.py", *(["--keil"] if options.keil else []))
+            py("tests/test_session.py")
+    if options.wasm:
+        py("tools/simulator.py","--cc",options.wasm)
+        run("node","tests/simulator.cjs","dist/CarCheck-Simulator.html","build/virtual.json")
+    if options.full or options.training:
+        extra=["--texture",str(options.texture.resolve())] if options.texture else []
+        py("tests/training.py","--workers",str(options.workers),*extra)
+        if options.link:
+            py("tests/test_supervisor.py")
     if options.host_only and not options.sweep:
         return
     groups = {"quick": ["--family", "quick"]}
@@ -106,7 +117,9 @@ if __name__ == "__main__":
     parser.add_argument("--firmware", action="store_true", help="Build both GNU images and run CPU tests")
     parser.add_argument("--keil", action="store_true", help="Add both Keil targets to firmware checks")
     parser.add_argument("--sweep", action="store_true", help="547 synthetic closed-loop scenarios")
-    parser.add_argument("--full", action="store_true", help="Enable link, firmware, Keil and sweep")
+    parser.add_argument("--training", action="store_true", help="Continuous guard, promotions and geometric lap checks")
+    parser.add_argument("--wasm", metavar="ZIG", help="Path to zig. Build the offline simulator and run Node regressions")
+    parser.add_argument("--full", action="store_true", help="Enable link, firmware, Keil, training and sweep")
     parser.add_argument("--texture", type=Path, help="Optional private floor texture for six extra laps")
     parser.add_argument("--workers", type=int, default=4)
     started = time.monotonic()

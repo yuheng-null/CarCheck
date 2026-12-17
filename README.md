@@ -1,6 +1,13 @@
 # CarCheck
 
-STM32F407VET6 双轮差速车，默认 **OV5640、宽白色 PVC、停车上电**。屏幕和五向键可以独立完成点动、相机标定、速度标定、发车和保存。电脑端可以用 [LoopTrial 0.3.0](https://github.com/yuheng-null/LoopTrial/releases/tag/v0.3.0) 调参，读取最近一轮行驶记录和停车画面。
+STM32F407VET6 双轮差速车，默认 **OV5640、宽白色 PVC、停车上电**。同一套 C 视觉与控制代码可在 F407、主机闭环仿真和浏览器 WebAssembly 中运行。板端用标准外设库，支持 GNU 命令行和 Keil 双目标。无须每轮调参都重新编译。
+
+| 现在要做什么 | 入口 |
+| --- | --- |
+| 没接硬件，想先看车跑起来 | [下载离线模拟器](https://github.com/yuheng-null/CarCheck/releases/download/v0.2.0/CarCheck-Simulator.html)，直接用浏览器打开。点“跑完本圈”，可切换方向、改参数、遮挡镜头、模拟断联、导入中心线 |
+| 连接 BD-BT26，让电脑监督试跑 | [蓝牙调车步骤和接线](docs/蓝牙调车.md) · [LoopTrial 0.4.0](https://github.com/yuheng-null/LoopTrial/releases/tag/v0.4.0)。手机端串口助手先退出 |
+| 独立上车或走有线 | [现场卡](docs/现场卡.html) · [手动调车](docs/调车.md) · [串口协议](docs/硬件与协议.md) |
+| 查验软件实测范围 | [复现步骤和结果](docs/验证.md) · [发布附件](https://github.com/yuheng-null/CarCheck/releases/tag/v0.2.0) |
 
 **上电前先核对排线。** 本工程对应的底板 H1.1 是 GND，H1.2 是 3V3。[微雪参考小板 P1](https://files.waveshare.com/upload/2/27/OV5640-Camera-Board-Schematic_%281%29.pdf#page=1) 的 1 脚是 3.3V，2 脚是 GND。传感器型号相同的小板也可能有不同接法。断电查两端丝印和通断，确认电源、地和信号逐一对应，不要直接按脚号或排线颜色插。
 
@@ -30,7 +37,24 @@ $py = ".\.venv\Scripts\python.exe"
 
 [离线现场卡](docs/现场卡.html) 下载后可直接用浏览器打开，支持勾选、换算速度、查询停车码和 A4 打印。[完整调车手册](docs/调车.md) 包含轮向排错、24 项设置、场外计时和提速顺序。[引脚与通信](docs/硬件与协议.md) 说明硬件假设、CC1 和参数保护。[验证记录](docs/验证.md) 列出用例、模拟边界和复现命令。
 
-## 在电脑上和 Codex 一起调
+## 用蓝牙监督训练
+
+首次使用先按[接线和操作手册](docs/蓝牙调车.md)断电对线。H3 的 6、5、4、3 分别接 BD-BT26 的 VIN、GND、RX、TX。按编号接四根跳线，勿整排直插。已刷对应固件、工程内有匹配的 `local/carcheck.key` 时可逐步运行以下命令。`short` 首次会提示验轮、直推一米、直道和镜像检查。用 `setup` 可只做标定。
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py tools/coach.py check --scan
+& $py tools/coach.py short --seconds 2
+# 确认起步、停车、差速和跑道余量后，先固定低速练习两圈
+& $py tools/coach.py train --direction A --start 250 --cap 250 --laps 2
+# 同方向两圈合格后，允许在直道小步提速
+& $py tools/coach.py train --direction A --start 250 --cap 430 --laps 11
+& $py tools/coach.py review
+```
+
+每轮都有时限，必须现场按键发车。前台脚本负责心跳和逐档批准。另一终端可用 `live` 查看或 `stop` 请求停车，车端另有约 1.25 秒心跳超时。人在现场看轮胎和十字，软件无法独立判定压线。现场确认所选圈合格后才能按手册接受候选，保存仍需车上按键。断电前先取回记录。
+
+## 有线调试和复盘
 
 把 COM7 换成确认过的端口。默认 USART1 为 115200 8N1。串口不等于 SWD。`tools/pit.py` 默认使用本工程的 `lab/`，工作台、命令行和其他 Agent 进程应共用相同的绝对路径。
 
@@ -43,7 +67,7 @@ $env:LOOPTRIAL_HOME = Join-Path $PWD "lab"
 & $py tools/pit.py collect COM7 --note "A 方向，低速基线"
 ```
 
-取回的波形和原始记录在 `lab/runs/`，诊断、停车图与 C 算法复算结果在 `lab/pit/`。上一次行驶数据只在板端 RAM 里，**断电、复位或下一次正式起跑前先取回**。停车后打开 `4 LINK` 才能经 USART1 改九项临时参数。没有远程发车和写 Flash 命令。
+取回的波形和原始记录在 `lab/runs/`，诊断、停车图与 C 算法复算结果在 `lab/pit/`。最近一段波形只在板端 RAM 里，**断电、复位或下一次正式起跑前先取回**。停车后打开 `4 LINK` 才能经 USART1 改九项临时参数。没有远程发车和写 Flash 命令。
 
 ## 从公开仓库构建
 
@@ -56,17 +80,30 @@ python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py tools/check.py --host-only
 & $py -m pip install -r requirements-test.txt
-& $py -m pip install https://github.com/yuheng-null/LoopTrial/releases/download/v0.3.0/looptrial-0.3.0-py3-none-any.whl
+& $py -m pip install https://github.com/yuheng-null/LoopTrial/releases/download/v0.4.0/looptrial-0.4.0-py3-none-any.whl
 & $py tools/board.py ".\local\考核模板.zip"
 & $py tools/build.py --sensor 5640
 & $py tools/keil.py --sensor 5640
 & $py tools/check.py --full --workers 6
 ```
 
+- 首次导入会生成随机密钥 `local/carcheck.key` 和用于编译的 `bsp/MY/cc_pair.h`。两份文件和固件必须配套，只在队内保管，勿上传或公开已编译固件。从 0.1 升级请重新传入 ZIP，以更新相机启动诊断。
 - `tools/board.py` 导入板级库并生成 `Project/CarCheck.uvprojx`。已有 `bsp/` 时不带 ZIP 参数可重生工程。生成器会覆盖工程文件，持久改动写进生成器。
 - `tools/build.py` 生成 `dist/` 下的 GNU BIN、HEX、ELF 和摘要。`tools/keil.py` 单独重建 Keil 目标，输出在 `Project/Objects_5640/`，不会更新 `dist/`。有多个 Keil 时可设置 `UV4` 环境变量指向 `UV4.exe`。
 - 不带 `--sensor` 时构建脚本也会生成独立 OV7670 兼容目标。实际使用 OV5640 时只选 `CarCheck_OV5640`。没有自动传感器切换。
 - 新增或删除 `core/`、`firmware/` 中的 C 文件后，运行 `tools/board.py` 刷新 Keil 源文件清单。更换编译器后先在架空状态重测。
+
+## 重建离线模拟器
+
+安装上面的 Python 依赖和 LoopTrial wheel 后，使用 Zig 0.14.1 与 Node.js。无需板包、摄像头或配对密钥。`sim/index.html` 是构建模板，要打开的是生成的单文件。
+
+```powershell
+& $py tools/simulator.py --cc zig
+node tests/simulator.cjs dist/CarCheck-Simulator.html build/virtual.json
+& $py tools/check.py --host-only --training --link --workers 4
+```
+
+手绘的中心线来自场地照片估算，宽 45 cm、长约 24.36 m。真车参数和场地可能不同。可以从模拟器导出中心线，再按现场测量修改两列米制坐标并重新载入。浏览器版通过 LoopTrial 复用 [雷霆之车](https://github.com/18439114865a-beep/leitingzhiche/tree/a7237f925f43aabab47ce10a30241184779a3b5d) 的 MIT 授权差速模型和噪声函数，原许可附在离线页面内。摄像头投影、赛道、车端算法和训练流程见[验证记录](docs/验证.md)。
 
 ## 控制链路
 

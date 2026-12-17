@@ -14,7 +14,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = 'phase reason road error turn goal_l goal_r enc_l enc_r pwm_l pwm_r quality wide rows near far contrast threshold seed trusted prior_cross guided partial_ticks weak_ticks ceiling'.split()
-WHY = 'none manual stale lost sign stall fast cross_timeout limit align unchecked timer cable moving other_wheel'.split()
+PRACTICE = ('armed running gates laps speed pending_speed finishing confirmed lap_speed lap_ticks '
+            'first_mm second_mm flags error_p95 peak weak_pm rail_pm edge_pm max_age proposal best '
+            'best_ticks verdict risk_ticks age_ms').split()
+WHY = 'none manual stale lost sign stall fast cross_timeout limit align unchecked timer cable moving other_wheel bt_loss trial_end host_stop need_arm gate risk'.split()
 DT=.005
 PPM=360
 
@@ -39,6 +42,10 @@ def load_host(so):
     lib.roll_metre.restype=C.c_int
     lib.set_speed.argtypes=[C.c_int]
     lib.set_speed.restype=C.c_int
+    lib.stage.argtypes=[C.c_int]*3
+    lib.approve.argtypes=[C.c_int]*2
+    lib.report.argtypes=[C.POINTER(C.c_int)]
+    lib.report.restype=None
     lib.sample.argtypes=[C.c_int,C.c_int,C.POINTER(C.c_int)]
     lib.camera.restype=lib.sample.restype=lib.reset_car.restype=None
     return lib
@@ -106,7 +113,8 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
              near=118,far=62,aim=.18,reach=.56,seed=7,contrast=168,noise=3.0,offset=0.,angle=0.,
              save=None,verbose=False,roll=False,reverse=False,scale=1.,texture=None,
              shadow=1.,seam=0,blur=0,slip=0.,friction=0,cam_offset=0.,cam_yaw=0.,jitter=0,
-             sparse=False,calibrated=False,target_mm_s=None,radial=0.,align=False):
+             sparse=False,calibrated=False,target_mm_s=None,radial=0.,align=False,
+             practice=None):
     rng=np.random.default_rng(seed)
     pts,length,world=course(shape,road_width,reverse,scale,texture)
     stride=length/len(pts)
@@ -165,7 +173,7 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
         pair=lib.align_camera(straight.ctypes.data,w)
         if not pair: raise ValueError('ALIGN rejected the reference view')
         learned=divmod(pair,256)
-    if calibrated or target_mm_s is not None:
+    if practice or calibrated or target_mm_s is not None:
         calibrated=True
         counts_m=round(cpr/(math.pi*wheel))
         speed=lib.roll_metre(counts_m)
@@ -178,7 +186,18 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
     sample_frame=None
     # Keep the camera running through the physical launch delay.
     next_frame=0
-    for step in range(min(37000,round((4+length*2.8/(speed*.1*math.pi*wheel*100/cpr))/DT))):
+    limit=min(37000,round((4+length*2.8/(speed*.1*math.pi*wheel*100/cpr))/DT))
+    launch=max(40,period*7+delay)
+    sessions=[]
+    if practice:
+        report=(C.c_int*len(PRACTICE))()
+        seconds=practice.get("seconds",1200)
+        limit=seconds*200+500
+        target=practice.get("ceiling",430)
+        cap=min(600,counts_m*target//10000)
+        approved=0
+        coach={}
+    for step in range(limit):
         ca,sa=math.cos(heading),math.sin(heading)
         if step==next_frame:
             next_frame=step+period+(int(rng.integers(-jitter,jitter+1)) if jitter else 0)
@@ -198,7 +217,18 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
                 sensor[::4]=sample_frame
                 sample_frame=sensor
             lib.camera(sample_frame.ctypes.data,w)
-        if step==max(40,period*7+delay): lib.launch()
+        if step==launch:
+            if practice and not lib.stage(cap,practice.get("laps",11),seconds):
+                status="rejected"
+                break
+            lib.launch()
+        if practice and step>=launch and (step-launch)%80==0 and step<practice.get("lost",limit):
+            lib.heartbeat()
+            lib.report(report)
+            state=dict(zip(PRACTICE,report))
+            if state["proposal"] and not state["finishing"] and state["laps"]>approved:
+                assert lib.approve(state["laps"],state["proposal"])
+                approved=state["laps"]
         lib.sample(*(round(s*cpr/(math.pi*wheel)) for s in travel), data)
         phase,reason,road,err,turn,t1,t2,d1,d2,p1,p2,*rest=data
         if phase==2 and start is None: start=step
@@ -236,9 +266,14 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
             cross_now=road==2
         if save or verbose:
             trace.append([step*DT,x,y,heading,progress*stride,minimum,*list(data)])
-        if phase==5: status=WHY[reason]; break
+        if practice and (step%5==0 or phase in (0,5)):
+            lib.report(report)
+            coach=dict(zip(PRACTICE,report))
+            if coach["laps"]>len(sessions):
+                sessions.append(coach|{"ground":round(progress/len(pts),4),"time":round(step*DT,3)})
+        if phase==5 or (start is not None and phase==0): status=WHY[reason]; break
         if minimum<0: status='out'; break
-        if progress>=len(pts): status='finish'; break
+        if not practice and progress>=len(pts): status='finish'; break
         vl+=(max(0,p1-45-friction)*motor*(1+spread)*.001-vl)*(1-math.exp(-DT/tau))
         vr+=(max(0,p2-45+friction)*motor*(1-spread)*.001-vr)*(1-math.exp(-DT/tau))
         travel[0]+=DT*vl; travel[1]+=DT*vr
@@ -259,7 +294,8 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
         print('time progress',' '.join(KEYS))
         for row in trace[-100::period]+trace[-1:]:
             print('%.3f %.3f'%(row[0],row[4]),*row[6:])
-    return dict(shape=str(shape),speed=speed,calibrated=calibrated,learned=learned,kp=kp,kd=kd,seed=seed,reverse=bool(reverse),outcome=status,
+    return dict(**({"session":sessions,"practice":coach,"counts_m":counts_m} if practice else {}),
+                shape=str(shape),speed=speed,calibrated=calibrated,learned=learned,kp=kp,kd=kd,seed=seed,reverse=bool(reverse),outcome=status,
                 center_visits=crossings,heading_deg=round(max(cross_angles,default=0),2),max_cross_turn=cross_peak,
                 progress=round(progress/len(pts),4),seconds=round((step-(start or step))*DT,3),
                 margin_mm=round(minimum*1000,1) if start is not None else None,
