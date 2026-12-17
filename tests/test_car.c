@@ -442,6 +442,26 @@ static void training(void)
     }
     CHECK(g.finishing && g.verdict==NO_GAIN && g.best==100);
     qualify();
+    CHECK(coach_next(&g,&c,77,2,110));
+    c.tick+=12005/TICK_MS;
+    g.beat=c.frame_tick=c.tick;
+    coach_after(&g,&c,&cfg);
+    CHECK(!g.proposal && !g.request && g.speed==100);
+    CHECK(!coach_next(&g,&c,77,2,110));
+    passage(3200,1000);
+    CHECK(g.proposal==110 && !g.request && g.gates==6);
+    for (int k=0;k<35;++k) coach_after(&g,&c,&cfg);
+    CHECK(g.speed==100 && !g.request);
+    CHECK(coach_next(&g,&c,77,2,110) && !coach_next(&g,&c,77,2,110));
+    coach_after(&g,&c,&cfg);
+    CHECK(g.speed==110 && g.survey.flags==LAP_MIXED && !g.confirmed);
+    passage(21000,20300);
+    CHECK(!g.proposal && !g.request && g.last.flags==LAP_MIXED);
+    qualify();
+    CHECK(coach_next(&g,&c,77,2,110));
+    passage(3900,3200);
+    CHECK(c.reason==GATE_ERROR && !g.request && !g.proposal && g.speed==100);
+    qualify();
     c.reason=TRIAL_END; c.phase=PARK;
     g.best=150; g.verdict=BUDGET;
     g.profile.v[SPEED]=cfg.v[SPEED]=150;

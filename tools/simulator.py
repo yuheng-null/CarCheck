@@ -19,7 +19,7 @@ def build(compiler):
     src = ["core/drive.c", "core/settings.c", "core/lane.c", "core/coach.c",
            "sim/memory.c", "tests/plant.c"]
     exports = ("step reset_car roll_metre set_speed stage launch heartbeat approve halt "
-               "image_ptr data_ptr see").split()
+               "image_ptr data_ptr see profile").split()
     wasm = ROOT/"build/sim.wasm"
     wasm.parent.mkdir(exist_ok=True)
     zig = [compiler,"cc"] if Path(compiler).stem.lower()=="zig" else [compiler]
@@ -50,8 +50,9 @@ def package(compiler, output, shape):
                      "TRACK":json.dumps(course,separators=(",",":")),
                      "KEYS":json.dumps(track.KEYS+track.PRACTICE),
                      "MODEL":(src/"model.js").read_text(encoding="utf-8"),
-                     "UI":(src/"ui.js").read_text(encoding="utf-8")}
-    for k in ["MODEL","UI","LICENSE","MOTOR","WASM","HASH","TRACK","KEYS"]:
+                     "UI":(src/"ui.js").read_text(encoding="utf-8"),
+                     "EDITOR":(src/"editor.js").read_text(encoding="utf-8")}
+    for k in ["MODEL","UI","EDITOR","LICENSE","MOTOR","WASM","HASH","TRACK","KEYS"]:
         v = substitutions[k]
         assert text.count("@@"+k+"@@")==1, k
         text=text.replace("@@"+k+"@@",v)

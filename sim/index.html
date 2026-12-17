@@ -59,6 +59,26 @@ h3{font-size:14px}
 .readouts sup{font:12px var(--mono);vertical-align:baseline;margin-left:4px}
 .readouts span{display:block}
 #minMargin{color:var(--accent)}
+#closest{background:transparent;border:none;color:inherit;font:inherit;height:auto;padding:0;display:block;text-align:left}
+#closest:not(:disabled):hover span{text-decoration:underline}
+#closest:disabled{opacity:1}
+#closest span svg{height:12px;width:12px;vertical-align:-1px;margin-left:2px;stroke:var(--accent)}
+#detail{padding:20px 22px;width:min(920px,95vw);max-width:95vw;max-height:94dvh;background:white;color:var(--fg);border:none;border-radius:18px}
+#detail::backdrop{background:#0a2232b8}
+#detail h2{font-size:18px}
+#detail .shots{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-block:12px}
+#detail canvas{display:block;width:100%;border-radius:9px;aspect-ratio:4/3}
+#detail h3{margin:5px 0;font-size:14px}
+#detail p{margin:6px 0 0;font-size:13px;line-height:1.7;color:var(--muted)}
+#detail .explain{padding:11px 14px;margin-top:8px;background:#ebf5f2;color:#144e48;border-radius:8px}
+#closestValue{font:700 18px var(--mono);color:var(--teal);margin-inline:10px}
+@media(max-width:660px){
+ #detail{padding:12px}
+ #detail h2{font-size:15px}
+ #detail .shots{grid-template-columns:1fr;gap:10px}
+ #detail .row{position:sticky;top:-12px;background:white;z-index:1;padding:8px 0}
+ #closestValue{font-size:15px;margin-inline:4px}
+}
 .controls{padding:14px 16px;background:#fff;color:var(--fg);border:1px solid var(--line);border-top:0;border-radius:0 0 17px 17px}
 .primary{background:var(--teal);border-color:var(--teal);color:white;font-weight:650;min-width:115px}
 .primary:hover{background:#006458}
@@ -116,6 +136,54 @@ a{color:var(--teal)}
 @media(max-width:1180px){.workspace{grid-template-columns:minmax(0,1.21fr) minmax(380px,1fr)}.controls{gap:7px;padding:12px}.controls button,.controls select{padding:0 10px}.primary{min-width:102px}.box{padding:14px}.metrics{gap:6px}.sense{gap:12px}.controls .fault{font-size:12px}}
 @media(max-width:970px){.workspace{grid-template-columns:1fr}.rail{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-items:start}.lap-box{grid-column:span 2}.sense{grid-template-columns:minmax(0,1.1fr) minmax(122px,1fr)}.map{min-height:540px}.sliders{grid-template-columns:repeat(3,1fr)}.title{gap:10px}.head .context{display:none}.hud b{font-size:28px}}
 @media(max-width:720px){.rail{display:flex;flex-direction:column;align-items:stretch}.sliders{grid-template-columns:1fr 1fr;gap:16px}.wrap{padding:0 12px}.title{margin:14px 0}.head{min-height:56px;gap:10px}.brand{font-size:19px}.brand svg{width:32px}.head button{font-size:12px}.tag{display:none}.map{min-height:max(378px,100vw)}.title .tools{width:100%;gap:6px}.tools button,.tools select,.tools .file{font-size:12px;padding:0 10px;height:34px}.readouts>div{padding:0 0 0 8px;font-size:11px}.readouts b{font-size:17px;letter-spacing:-.02em}.readouts sup{margin-left:2px;font-size:10px}.overlay{font-size:11px;gap:9px;left:12px;right:12px}.hud{top:11px;left:12px;font-size:11px}.hud b{font-size:22px}.flag{right:10px;top:10px}.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.controls .grow{display:none}.controls button,.controls select{height:35px;min-width:0;font-size:12px;padding:0 7px}.controls #play{min-width:0}.box{padding:14px}.rail,.workspace{gap:12px}.sliders label{font-size:12px}.sliders output{font-size:12px}.file{font-size:12px}.meta{gap:8px}.title .tabs{margin-left:auto}.title .grow{display:none}.settingsTitle .sub{width:100%;order:4}.metrics b{font-size:16px}#settings .grow{display:none}.settingsTitle h2{flex:1}}
+#match{margin:0 0 16px;padding:14px 18px;background:#e4f1ec;border:1px solid #c5e3da;border-radius:14px;font-size:13px;line-height:1.7;color:#19413c}
+#match .row{gap:10px;flex-wrap:wrap}
+#match strong{font-size:16px}
+#matchSummary{font-weight:600}
+#match button{font-size:12px;height:32px}
+#match[hidden]{display:none}
+#courseEditor{width:min(1040px,96vw);max-width:96vw;max-height:94dvh;margin:auto;background:white;color:var(--fg);border:0;border-radius:20px;padding:0;box-shadow:0 18px 96px #051b2552;overscroll-behavior:contain}
+#courseEditor::backdrop{background:#091f2dc4}
+body:has(#courseEditor[open]){overflow:hidden}
+#courseEditor .editorBar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:17px 22px}
+.editorBar h2{font-size:20px}
+.editorBar .sub{margin-top:3px}
+.editorGrid{display:grid;grid-template-columns:minmax(0,1fr) 280px;border-block:1px solid var(--line)}
+.editorGrid .paper{position:relative;min-height:310px;height:clamp(390px,62dvh,620px);background:var(--ink);isolation:isolate}
+#plane{display:block;width:100%;height:100%;touch-action:none;cursor:grab;position:absolute;inset:0}
+#plane.add{cursor:crosshair}
+#plane.dragging{cursor:grabbing}
+.editorGrid .railEdit{background:white;padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+.railEdit>div+div{border-top:1px solid var(--line);padding-top:14px}
+.editorGrid .tabs{width:100%}
+.editorGrid .tabs button,.pointButtons button{flex:1}
+.pointButtons{display:flex;gap:6px;margin-top:8px}
+.pointButtons button,.meterRow button{font-size:12px;padding:0 10px;height:32px}
+.railEdit .sub{line-height:1.65;margin-top:6px}
+.railEdit label.row{font-size:13px;margin-top:9px;gap:7px}
+.railEdit input[type=checkbox]{accent-color:var(--teal);width:16px;height:16px;margin:0}
+.meterRow{display:flex;gap:7px;align-items:center;margin:8px 0 0}
+#perimeter{font:600 15px var(--mono);width:100%;min-width:70px;flex:1;border:1px solid #c4d4d7;border-radius:7px;padding:6px 9px;color:var(--fg)}
+.meterRow span{color:var(--muted);font:13px var(--mono)}
+.editorBar .message{color:var(--muted);font-size:13px;flex:1}
+.editorBar .message:only-child{color:var(--fg)}
+#editError{color:#993c14;font-weight:620;font-size:13px;flex:1}
+#editError:not(:empty)+.message{display:none}
+#editError:empty{display:none}
+#applyRoute,#editTrack{background:var(--teal);color:white;border-color:var(--teal)}
+#editTrack:hover,#applyRoute:hover{background:#005a50}
+@media(max-width:760px){
+ .editorGrid{grid-template-columns:1fr}
+ .editorGrid .paper{height:clamp(300px,46dvh,460px);min-height:280px}
+ #courseEditor .editorBar{padding:13px 16px;flex-wrap:wrap}
+ .editorBar .message,#editError{min-width:100%;font-size:12px}
+ .editorGrid .railEdit{padding:14px 16px;gap:10px}
+ .railEdit>div+div{padding-top:9px}
+ .editorBar h2{font-size:17px}
+ .editorBar .sub{font-size:11px}
+ .editorBar button{height:34px;font-size:13px;padding-inline:10px}
+ #courseEditor .editorBar:last-child{position:sticky;bottom:0;background:white;z-index:1;border-top:1px solid var(--line);justify-content:flex-end}
+}
 </style>
 </head>
 <body>
@@ -137,6 +205,12 @@ a{color:var(--teal)}
     </div>
   </div>
   <div id="notify" role="alert"></div>
+  <section id="match" hidden>
+    <div class="row"><strong id="matchTitle">训练记录对照</strong><span id="matchSummary"></span><span class="grow"></span>
+      <button id="sameRun">还原记录参数</button><button id="forget">卸载记录</button></div>
+    <div id="matchDetails"></div>
+    <div>记录按十字出口计时，模拟单圈从静止起步。A、B 是现场标签，请手动选择模型正反向。里程来自编码器，模型长度来自中心线。</div>
+  </section>
   <div class="workspace">
     <section class="track">
       <div class="map">
@@ -149,7 +223,7 @@ a{color:var(--teal)}
         <div><span>行驶时间</span><b id="clock">00:00.0</b></div>
         <div><span id="lapTitle">计时圈</span><b id="lap">0</b><sup id="lapUnit">圈</sup></div>
         <div><span>直道目标</span><b id="target">—</b><sup>mm/s</sup></div>
-        <div title="当前模拟全程最小值。估计外轮缘和前支点到本分支边缘的距离。"><span>最小余量</span><b id="minMargin">—</b><sup>mm</sup></div>
+        <div title="当前模拟全程最小值。估计外轮缘和前支点到本分支边缘的距离。"><button id="closest" aria-haspopup="dialog" aria-label="查看最小余量时刻" disabled><span>最小余量<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6M6 6h12v12"/></svg></span><b id="minMargin">—</b><sup>mm</sup></button></div>
       </div>
       <div class="controls">
         <button class="primary" id="play">开始仿真</button>
@@ -190,30 +264,77 @@ a{color:var(--teal)}
     <div class="sliders" id="sliders"></div>
     <div class="meta">
       <label class="row"><input type="checkbox" id="shadow">局部阴影</label><span class="grow"></span>
+      <button class="smallbtn" id="editTrack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15zM11 21h10"/></svg>绘制赛道</button>
       <button class="smallbtn" id="original">恢复西海岸</button>
       <button class="smallbtn" id="csvMap">导出中心线</button>
       <label class="file smallbtn">载入赛道 CSV<input id="csv" type="file" accept=".csv,text/csv" aria-label="从本地载入赛道 CSV"></label>
+      <label class="file smallbtn">对照训练记录<input id="reference" type="file" accept=".json,application/json" aria-label="载入本地训练 result.json"></label>
       <button class="smallbtn" id="exportReport">导出报告 JSON</button>
     </div>
     <details><summary>本轮事件记录</summary><ol id="events"></ol></details>
   </section>
   <footer>
-    <p>按照片估算的闭合路线，十字直行，环岛已遮盖。模拟采用 132 mm 轮距和 2,621 计数/米。余量取两侧轮缘和前支点的模型最小值，实际考核以现场轮胎为准。</p>
+    <p>按照片估算的闭合路线，十字直行，环岛已遮盖。默认轮距 132 mm，编码器每米 2,621 个计数。余量取两侧轮缘和前支点的模型最小值，实际考核以现场轮胎为准。</p>
     <p>连续模式从第一次通过十字后开始计时，之后每两次通过计一圈，按长短路段复核。单圈模式用地面真值判断回到起点。模拟终止时不估算惯性滑行。</p>
     <details><summary>模型说明、导入格式和软件许可</summary>
-      <p>虚拟摄像头按平面透视生成灰度扫描行，每四行采一行，预览纵向重复显示。蓝色边缘点和橙色中点来自 C 程序。控制周期 5 ms，轮速采样 10 ms，图像周期 20 ms。帧龄表示固件收帧后的时间，不含投影延迟。心跳间隔固定为 400 ms，未模拟 GATT 传输。空格键播放或暂停。</p>
+      <p>虚拟摄像头按平面透视生成灰度扫描行，每四行采一行，预览纵向重复显示。蓝色边缘点和橙色中点来自 C 程序。控制周期 5 ms，轮速采样 10 ms，图像周期 20 ms。帧龄表示固件收帧后的时间，不含投影延迟。电脑先读取心跳回执，再下发下一档。往返时间按滑块固定，超过 800 ms 不提速，超过 850 ms 不发车。没有模拟真实蓝牙分包、丢包或加密。空格键播放或暂停。</p>
       <p>导入两列无标题 CSV，每行一个中心点 x,y，单位米，右为 x 正向，下为 y 正向。从起点沿路线依次填写，末点连回首点。如果没有一长一短两段十字通行，请选单圈模式。文件只在本机读取。</p>
+      <p>选择“对照训练记录”并载入 lab/training/编号/result.json。需要 OV5640 连续训练的两圈合格候选。只在本机解析复算所需的数值，不连接车辆。带入每米计数、候选直道目标、转向 PD、轮速 PI、前馈、补偿、限幅、双边宽度、中线偏置和最小对比度。不会从记录猜测轮距、电机常数、镜头离地高度或路线方向。复算单圈不做无线提速，不会保存车上参数。</p>
       <p>固件算法来自 <a href="https://github.com/yuheng-null/CarCheck">CarCheck</a>，模型指纹 <span class="mono" id="build"></span>。电机和偏航动力学取自 <a href="https://github.com/18439114865a-beep/leitingzhiche/tree/a7237f925f43aabab47ce10a30241184779a3b5d">leitingzhiche</a>，通过 LoopTrial 提供。下列许可适用于该部分。</p>
       <pre>@@LICENSE@@</pre>
     </details>
   </footer>
 </main>
+<dialog id="detail" aria-labelledby="detailTitle">
+ <div class="row"><h2 id="detailTitle">最小余量时刻</h2><strong id="closestValue"></strong><span class="grow"></span><button id="closeDetail">关闭</button></div>
+ <p id="detailTime"></p>
+ <div class="shots">
+  <div><h3>局部赛道</h3><canvas id="zoom" width="800" height="600" aria-label="本地支路的轮缘与边缘距离，右上角标明全图位置"></canvas>
+  <p id="zoomCaption"></p></div>
+  <div><h3>算法当时收到的画面</h3><canvas id="closeSensor" width="480" height="360" aria-label="当时的灰度扫描行和固件识别结果"></canvas>
+  <p id="cameraCaption"></p></div>
+ </div>
+ <p class="explain">按左右轮外缘和两个前支点估算，十字处只沿车应直行的分支测距。模型没有覆盖整个胎面和侧滑，现场需核对四处是否都在白色路面上。</p>
+</dialog>
+<dialog id="courseEditor" aria-labelledby="editorTitle">
+ <div class="editorBar">
+  <div><h2 id="editorTitle">绘制赛道</h2><p class="sub">白色为路面，橙色为起点。每格 0.5 m。</p></div>
+  <button id="newDrawing" class="smallbtn">从空白开始</button>
+ </div>
+ <div class="editorGrid">
+  <div class="paper"><canvas id="plane" aria-label="赛道平面图，可用鼠标或触摸拖动中心线控制点"></canvas></div>
+  <div class="railEdit">
+   <div>
+    <div class="tabs"><button id="editMove">调整点位</button><button id="editAdd">添加点</button></div>
+    <p class="sub" id="sketchHelp"></p>
+    <div class="pointButtons"><button id="editUndo">撤销</button><button id="deletePoint">删除点</button><button id="makeStart">设为起点</button></div>
+    <label class="row"><input id="editSnap" type="checkbox">移动时对齐 10 cm 网格</label>
+   </div>
+   <div>
+    <h3><label for="perimeter">按实测周长缩放</label></h3>
+    <div class="meterRow"><input id="perimeter" type="number" min="4" max="55" step="0.01" inputmode="decimal" placeholder="输入周长"><span>m</span><button id="rescale">缩放</button></div>
+    <p class="sub">只改变中心线的尺寸。赛道宽度可在主界面的试验参数中调整。</p>
+   </div>
+   <div>
+    <h3>试跑方式</h3>
+    <label class="row"><input id="drawingSingle" type="checkbox" checked>先跑单圈</label>
+    <p class="sub">连续提速需要一条每圈经过两次十字、两段路程一长一短的赛道。</p>
+    <button id="reloadRoute" class="text smallbtn">重新载入当前路线</button>
+   </div>
+  </div>
+ </div>
+ <div class="editorBar">
+  <span role="alert" id="editError"></span><span class="message">应用后从起点重置。需要保留这条路线时请导出中心线。</span>
+  <button id="cancelRoute">取消</button><button id="applyRoute">应用赛道</button>
+ </div>
+</dialog>
 <script>
 'use strict';
 const wasmBuild="@@HASH@@";
 @@MOTOR@@
 @@MODEL@@
 @@UI@@
+@@EDITOR@@
 </script>
 </body>
 </html>

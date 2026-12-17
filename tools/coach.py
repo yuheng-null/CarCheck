@@ -432,11 +432,12 @@ class Supervisor:
                     advanced=started
                 elif started-advanced>1.5:
                     raise ValueError("板端时钟没有前进。")
+                if s["gates"]>latest["gates"]:
+                    approval_deadline=started+2.5
                 if s["laps"]>len(details["laps"]):
                     if s["laps"]!=len(details["laps"])+1:
                         raise ValueError("计时圈不连续。")
                     details["laps"].append(s)
-                    approval_deadline=started+2.5
                     label="换速圈" if s["flags"]==32 else VERDICT[s["verdict_name"]]
                     say(f'第 {s["laps"]} 圈 {s["lap_s"]:.2f} s，目标 {speed(s["lap_speed"],details["setup"]["panel"]["counts_per_m"])} mm/s，P95 {s["error_p95"]} px，{label}。')
                 if s["running"] and not began:
@@ -456,7 +457,7 @@ class Supervisor:
                     return s
                 if high_rtt>=2:
                     raise ValueError("连续两次通信慢于 850 ms，主动结束本轮。")
-                if s["proposal"] and s["laps"]>approved and not s["pending_speed"] and not s["finishing"]:
+                if s["proposal"] and s["gates"]>approved and not s["pending_speed"] and not s["finishing"]:
                     # A valid next command renews the lease once. Avoid sending it
                     # late in the four-second decision window on a busy radio.
                     if (s["running"] and not s["flags"] and s["confirmed"]>=2 and not s["risk_ticks"]
@@ -466,9 +467,10 @@ class Supervisor:
                         reply=self.panel("next",[s["laps"],s["proposal"]])
                         if reply["pending_speed"]!=s["proposal"] and reply["speed"]!=s["proposal"]:
                             raise ValueError("下一档回执不匹配。")
-                        approved=s["laps"]
+                        approved=s["gates"]
                         stream.write(json.dumps({"at":now(),"operation":"next",**reply},separators=(",",":"))+"\n")
-                        say("电脑确认下一档，等待车上判断直道。")
+                        say("电脑确认下一档，等待车上判断直道。" if approved%2 else
+                            "上次未遇到合适直道。已在另一出口重新复核，等待车上判断直道。")
                 latest=s
                 time.sleep(max(.005,.34-(time.monotonic()-started)))
 

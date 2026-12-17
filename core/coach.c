@@ -6,7 +6,7 @@ void supervision_needed(Coach *g)
 {
     g->required=1;
     g->armed=0;
-    g->request=0;
+    g->request=g->proposal=0;
 }
 
 /* A reserve only. Physical centre-key release is the only path into WAIT. */
@@ -87,6 +87,12 @@ static uint16_t ratio(uint32_t n,uint32_t total)
     return (uint16_t)(total ? (n*1000u+total/2)/total : 1000u);
 }
 
+static uint16_t next_speed(const Coach *g)
+{
+    unsigned next=g->speed+g->speed/10u;
+    return (uint16_t)(next>g->ceiling ? g->ceiling : next);
+}
+
 /* The exact same proposal logic runs in the simulator and in TIM7. It never
    changes the setpoint on its own. A signed host approval is still required. */
 static void evaluate(Coach *g,const Car *c)
@@ -111,13 +117,12 @@ static void evaluate(Coach *g,const Car *c)
             g->profile.v[SPEED]=(int16_t)g->best;
             g->best_time=mean;
             uint32_t remaining=g->limit_s*(1000u/TICK_MS)-(c->tick-g->began);
-            unsigned next=g->speed+g->speed/10u;
-            if (next>g->ceiling) next=g->ceiling;
+            uint16_t next=next_speed(g);
             if (next<=g->speed) g->verdict=AT_LIMIT;
             else if (g->laps+3>g->max_laps || remaining<mean*3+1000u) g->verdict=BUDGET;
             else {
                 g->verdict=FASTER;
-                g->proposal=(uint16_t)next;
+                g->proposal=next;
             }
         }
         if (!g->proposal) g->finishing=1;
@@ -187,8 +192,19 @@ static void gate(Coach *g,Car *c,uint32_t pos,uint32_t delta)
         car_stop(c,GATE_ERROR);
         return;
     }
-    if (part==0) w->first_mm=delta;
-    else split(g,c,delta);
+    if (part==0) {
+        w->first_mm=delta;
+        /* A slow radio can miss the short straight before the tight loop.
+           Discard the old command at the gate. Only a matching second exit
+           can reopen the offer; the PC must approve again. A speed change
+           clears confirmed, so there is never a second step in one lap. */
+        if (expected && g->stepped && g->confirmed>=2 && g->verdict==FASTER &&
+            !g->finishing && !w->flags && !g->missed) {
+            g->last_pass=c->tick;
+            g->stepped=0;
+            g->proposal=next_speed(g);
+        }
+    } else split(g,c,delta);
 }
 
 static void survey(Coach *g,Car *c,const Config *cfg)
@@ -282,7 +298,7 @@ void coach_after(Coach *g,Car *c,const Config *cfg)
     }
     if (c->phase!=DRIVE && c->phase!=COUNTDOWN && (g->driving || c->pace)) {
         g->armed=g->driving=0;
-        g->request=0;
+        g->request=g->proposal=0;
         c->pace=0;
     }
 }

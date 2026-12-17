@@ -4,7 +4,7 @@ STM32F407VET6 双轮差速车，默认 **OV5640、宽白色 PVC、停车上电**
 
 | 现在要做什么 | 入口 |
 | --- | --- |
-| 没接硬件，想先看车跑起来 | [下载离线模拟器](https://github.com/yuheng-null/CarCheck/releases/download/v0.2.0/CarCheck-Simulator.html)，直接用浏览器打开。点“跑完本圈”，可切换方向、改参数、遮挡镜头、模拟断联、导入中心线 |
+| 没接硬件，想先看车跑起来 | [下载离线模拟器](https://github.com/yuheng-null/CarCheck/releases/download/v0.2.0/CarCheck-Simulator.html)，直接用浏览器打开。点“跑完本圈”，可切换方向、绘制赛道、改参数、模拟断联、回看最贴边的画面 |
 | 连接 BD-BT26，让电脑监督试跑 | [蓝牙调车步骤和接线](docs/蓝牙调车.md) · [LoopTrial 0.4.0](https://github.com/yuheng-null/LoopTrial/releases/tag/v0.4.0)。手机端串口助手先退出 |
 | 独立上车或走有线 | [现场卡](docs/现场卡.html) · [手动调车](docs/调车.md) · [串口协议](docs/硬件与协议.md) |
 | 查验软件实测范围 | [复现步骤和结果](docs/验证.md) · [发布附件](https://github.com/yuheng-null/CarCheck/releases/tag/v0.2.0) |
@@ -92,6 +92,21 @@ $py = ".\.venv\Scripts\python.exe"
 - `tools/build.py` 生成 `dist/` 下的 GNU BIN、HEX、ELF 和摘要。`tools/keil.py` 单独重建 Keil 目标，输出在 `Project/Objects_5640/`，不会更新 `dist/`。有多个 Keil 时可设置 `UV4` 环境变量指向 `UV4.exe`。
 - 不带 `--sensor` 时构建脚本也会生成独立 OV7670 兼容目标。实际使用 OV5640 时只选 `CarCheck_OV5640`。没有自动传感器切换。
 - 新增或删除 `core/`、`firmware/` 中的 C 文件后，运行 `tools/board.py` 刷新 Keil 源文件清单。更换编译器后先在架空状态重测。
+
+## 赛道画板与复盘
+
+[离线模拟器](https://github.com/yuheng-null/CarCheck/releases/download/v0.2.0/CarCheck-Simulator.html) 是一个独立 HTML 文件，不连接车辆。用 Edge 或 Chrome 打开即可。
+
+1. 先点“跑完本圈”。连续模式从第一次离开十字后计时，每圈再通过两次十字。连续跑两圈才可能提速，换速圈单独标出。切到“单圈”可试固定速度和不含十字的路线。
+2. 点“最小余量”回看最靠近边缘的时刻。局部图标出测距点和相应边界，右边是当时 C 算法接收的模拟画面与边缘点。该距离只在模型里可见。
+3. 在“参数”里改变赛道宽度、蓝牙往返时间、每米计数、图像延迟或电机响应。点“绘制赛道”可拖动控制点、设起点、输入实测周长缩放，也能从空白开始。关页前导出中心线 CSV，下次可重新载入。实测周长请沿中心线测量。
+4. 有训练记录后，点“对照训练记录”，选择本机 `lab/training/编号/result.json`。程序只选已完成的两圈合格候选。确认模型行驶方向和赛道尺寸，再跑单圈。上方会显示记录均值、模拟圈时与差值。详见[参数与计时口径](docs/蓝牙调车.md#把训练记录带回模拟器)。
+
+命令行复算需要当前工程可信构建的 `dist/CarCheck-Simulator.html` 和 Node.js。以下命令只读本地记录，输出 JSON。换方向加 `--reverse`，使用自绘赛道加 `--track course.csv --width 0.45`，宽度单位为米。
+
+```powershell
+node tools/compare.cjs "lab/training/编号/result.json"
+```
 
 ## 重建离线模拟器
 

@@ -7,13 +7,17 @@ const segments=[
   ['slow','弯道减速',0,75,5,'%'],['width','赛道宽度',.32,.56,.01,'m'],
   ['offset','起点偏移',-80,80,5,'mm'],['spread','左右电机增益差 ±',0,30,1,'%'],
   ['tau','电机时间常数',20,160,5,'ms'],['delay','图像延迟',0,130,5,'ms'],
+  ['rtt','蓝牙往返',200,900,50,'ms'],['counts','编码器计数',800,24000,1,'次/m'],
   ['slip','转向滑移',0,45,1,'%'],['contrast','明暗差',12,200,2,'']
 ];
 const params=Object.assign({},defaults);
 let trial,course=initialTrack,playing=false,seek=0,last=0,credit=0,paintEpoch=0;
 let backdrop,geo,previousLog='',previousEvents='';
 const layout=()=>matchMedia('(max-width:720px)').matches;
-const formatTime=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+(Math.floor(v*10)%600/10).toFixed(1).padStart(4,'0');
+function formatTime(v){
+  let d=Math.round(10*v);
+  return String(Math.floor(d/600)).padStart(2,'0')+':'+(d%600/10).toFixed(1).padStart(4,'0');
+}
 function fit(canvas){
   let w=canvas.clientWidth,h=canvas.clientHeight;
   let k=Math.min(window.devicePixelRatio||1,2);
@@ -80,7 +84,7 @@ function board(g,s){
   g.shadowBlur=g.shadowOffsetY=0;
   rect(-.047,-.059,.163,.118,.013,'#009578');
   for(let sign of [-1,1]){
-    rect(-.042,sign*.076-.015,.078,.030,.006,'#0b1b28');
+    rect(-.032,sign*.066-.009,.064,.018,.005,'#0b1b28');
     rect(.101,sign*.051-.01,.036,.02,.007,'#cbd9db');
     rect(-.029,sign*.043-.005,.090,.01,.002,'#abf5ae');
   }
@@ -103,21 +107,24 @@ function drawMap(){
   }
   g.save();g.translate(t.x,t.y);g.rotate(t.yaw);
   let lens=g.createLinearGradient(.06,0,.72,0);lens.addColorStop(0,'#fc8f018f');lens.addColorStop(1,'#ffb53920');
-  g.beginPath();g.moveTo(.09,0);g.lineTo(.66,-.30);g.lineTo(.66,.30);g.closePath();
+  const center=t.p.reference?.center??0,[near,n]=t.projection[27],[far,f]=t.projection[9];
+  g.beginPath();g.moveTo(near,(-80-center)*n);g.lineTo(far,(-80-center)*f);
+  g.lineTo(far,(80-center)*f);g.lineTo(near,(80-center)*n);g.closePath();
   g.fillStyle=lens;g.fill();g.lineWidth=1.3/z;g.strokeStyle='#e48b2e';g.stroke();
   board(g,Math.max(1.22,24/z/.24));g.restore();
   if(t.out){g.beginPath();g.arc(t.x,t.y,.31,0,2*Math.PI);g.lineWidth=3/z;g.strokeStyle='#ef7153';g.stroke();}
 }
-function cameraView(){
-  let g=el('sensor').getContext('2d'),t=trial;
+function cameraView(t=trial,id='sensor'){
+  let g=el(id).getContext('2d');
   const pixels=g.createImageData(160,120);
   for(let y=0;y<120;y++) for(let x=0;x<160;x++){
     let v=t.gray[(y&~3)*160+x],i=(y*160+x)*4;
     pixels.data[i]=v; pixels.data[i+1]=v; pixels.data[i+2]=v; pixels.data[i+3]=255;
   }
   g.putImageData(pixels,0,0);g.imageSmoothingEnabled=false;
-  g.drawImage(el('sensor'),0,0,160,120,0,0,480,360);
-  g.lineWidth=1.8;g.setLineDash([7,8]);g.strokeStyle='#142c3999';line(g,240,0,240,360);g.setLineDash([]);
+  g.drawImage(el(id),0,0,160,120,0,0,480,360);
+  const cross=240+3*(trial.p.reference?.center??0);
+  g.lineWidth=1.8;g.setLineDash([7,8]);g.strokeStyle='#142c3999';line(g,cross,0,cross,360);g.setLineDash([]);
   for(let i=0;i<25;i++) for(let j=0;j<3;j++){
     let x=t.values[fields.length+3*i+j];
     if(x<0 || x>159) continue;
@@ -125,6 +132,43 @@ function cameraView(){
     g.beginPath();g.arc(x*3+1.5,y+1.5,3.9,0,Math.PI*2);
     g.fillStyle=j===2?'#f67819':'#08b4eb';g.fill();g.strokeStyle=j===2?'#88390d':'#005576';g.lineWidth=1.1;g.stroke();
   }
+}
+function closeView(){
+  run(false);
+  const m=trial.map,l=trial.lowAt,v=l.values;
+  const g=el('zoom').getContext('2d');
+  g.fillStyle='#102b3a';g.fillRect(0,0,800,600);
+  function road(cx,cy,scale,x,y){
+    g.save();g.translate(cx,cy);g.scale(scale,scale);g.translate(-x,-y);
+    g.lineJoin='round';g.beginPath();g.moveTo(m.x[0],m.y[0]);
+    for(let i=1;i<m.n;i++)g.lineTo(m.x[i],m.y[i]);
+    g.closePath();g.strokeStyle='#f5f4eb';g.lineWidth=m.width;g.stroke();
+    g.strokeStyle='#779ba6';g.lineWidth=2/scale;g.setLineDash([.055,.05]);g.stroke();
+    g.restore();
+  }
+  const scale=605;
+  road(400,300,scale,l.x,l.y);
+  g.save();g.translate(400,300);g.scale(scale,scale);
+  g.save();g.rotate(l.yaw);board(g,1);g.restore();
+  g.translate(-l.x,-l.y);
+  g.lineWidth=5/scale;g.strokeStyle='#ee7927';line(g,l.px,l.py,l.edgeX,l.edgeY);
+  for(const [x,y] of [[l.px,l.py],[l.edgeX,l.edgeY]]){
+    g.beginPath();g.arc(x,y,8/scale,0,2*Math.PI);g.fillStyle='#ff9540';g.fill();
+    g.lineWidth=3/scale;g.strokeStyle='#723813';g.stroke();
+  }
+  g.restore();
+  g.save();g.beginPath();g.roundRect(588,18,194,194,16);g.clip();
+  g.fillStyle='#1f465b';g.fillRect(588,18,194,194);
+  const z=182/Math.max(m.w,m.h);
+  road(685,115,z,m.w/2,m.h/2);
+  g.beginPath();g.arc(685+(l.x-m.w/2)*z,115+(l.y-m.h/2)*z,8,0,2*Math.PI);
+  g.fillStyle='#ff922f';g.fill();g.lineWidth=3;g.strokeStyle='#523016';g.stroke();g.restore();
+  cameraView(l,'closeSensor');
+  put('closestValue',(trial.minimum*1000).toFixed(1)+' mm');
+  put('detailTime','行驶 '+l.s.toFixed(2)+' s，沿中心线距起点 '+l.along.toFixed(2)+' m，车速 '+l.velocity+' mm/s。');
+  put('zoomCaption','橙线从'+l.point+'连到该支路边界。右上角小图标出全程位置。');
+  put('cameraCaption',roads[v[2]]+' · 偏差 '+v[3]+' px · 质量 '+v[11]+'% · 左右 PWM '+v[9]+' / '+v[10]+'‰');
+  el('detail').showModal();el('detail').scrollTop=0;
 }
 function drawChart(){
   let {ctx:g,w,h}=fit(el('chart')),a=trial.chart;
@@ -156,24 +200,42 @@ function resultTable(s){
     cells.forEach(v=>r.insertCell().textContent=v);
   }
   if(!trial.auto && trial.done){
-    let n=0,i=0;for(;i<80;i++){ n+=trial.singleErrors[i]; if(n>=trial.samples*.95) break; }
-    add([1,countRate(trial.initial),trial.runTime.toFixed(2),trial.samples?i:'—',trial.trueLaps?'完成':'中止'],!trial.trueLaps);
+    add([1,trial.countRate(trial.initial),trial.runTime.toFixed(2),trial.p95()??'—',trial.trueLaps?'完成':'中止'],!trial.trueLaps);
   }else for(let d of trial.laps.slice().reverse()){
     let status=d.flags===32?'换速圈':d.flags?'风险':d.verdict===1?'可提速':d.verdict===2?'到上限':d.verdict===3?'到预算':d.verdict===4?'波动':d.verdict===5?'无收益':d.verdict===6?'误差增大':'复核中';
-    add([d.laps,countRate(d.lap_speed),(d.lap_ticks/200).toFixed(2),d.error_p95,status],d.flags || d.verdict>=4);
+    add([d.laps,trial.countRate(d.lap_speed),(d.lap_ticks/200).toFixed(2),d.error_p95,status],d.flags || d.verdict>=4);
   }
   if(!b.rows.length) add(['—','—','—','—','等待首圈']);
+}
+function comparison(){
+  const r=trial.p.reference;
+  el('match').hidden=!r;
+  if(!r) return;
+  put('matchTitle','方向 '+r.direction+' · 第 '+r.numbers.join('、')+' 圈');
+  let label='记录均值 '+r.seconds.toFixed(2)+' s · '+r.start+' mm/s · P95 '+r.p95.join(' / ')+' px';
+  const delta=trial.compare();
+  if(!delta) label+=' · 连续模式保留标定，单圈模式可对照时间';
+  else {
+    if(!delta.matched) label+=' · 参数已修改';
+    if(delta.complete){
+      label+=' · 模拟 '+trial.runTime.toFixed(2)+' s，差 '+(delta.delta_s>0?'+':'')+delta.delta_s.toFixed(2)+' s';
+    }else if(trial.done) label+=' · 模拟未完圈';
+  }
+  put('matchSummary',label);
+  put('matchDetails','每圈里程 '+r.metres.toFixed(2)+' m，模型长 '+trial.map.length.toFixed(2)+' m。近宽 '+r.near+' px，远宽 '+r.far+
+      ' px，中线偏置 '+r.center+' px。轮速 P / I '+r.wheelP+' / '+(r.wheelI/10).toFixed(1)+'，PWM 上限 '+r.pwmLimit+'‰。');
 }
 function render(){
   let t=trial,s=t.snapshot(),a=t.plant,alarm=t.done && (s.reason!==16 && !t.trueLaps || t.out || s.phase===5);
   drawMap();cameraView();drawChart();resultTable(s);
+  if(t.tick===0 || t.done) comparison();
   put('name',course.campus?'西海岸 · PVC 赛道':'自定义赛道');
   put('state',t.done?t.stopReason:!playing?(t.tick?'暂停':'就绪'):seek?'快进中':!t.online?'心跳中断':s.phase===1?'倒计时':s.road===2?'十字直行':s.pending_speed?'等待直道':'循迹中');
   el('flag').classList.toggle('alarm',alarm||!t.online);
   put('velocity',Math.round(a.vWorld*1000)); put('clock',formatTime(t.runTime));
   put('lapTitle',t.auto?'计时圈':'单圈进度');put('lapUnit',t.auto?'圈':'%');
   put('lap',t.auto?s.laps:clamp(Math.floor(100*t.progress/t.map.n),0,100));
-  put('target',countRate(s.speed||t.initial));put('minMargin',Math.round(t.minimum*1000));
+  put('target',trial.countRate(s.speed||t.initial));put('minMargin',Math.round(t.minimum*1000));
   el('minMargin').style.color=t.minimum<.025?'#ffb481':'';
   put('dim','约 '+t.map.length.toFixed(2)+' m · 宽 '+Math.round(t.p.width*100)+' cm');
   put('road',roads[s.road]);el('road').classList.toggle('bad',![1,2].includes(s.road));
@@ -185,20 +247,21 @@ function render(){
   if(t.done){
     note=t.stopReason+'。';
     if(t.auto && s.reason===16) note+=verdicts[s.verdict]+'。';
-    if(s.best) note+='已复核目标 '+countRate(s.best)+' mm/s，两圈均值 '+(s.best_ticks/200).toFixed(2)+' s。';
+    if(s.best) note+='已复核目标 '+trial.countRate(s.best)+' mm/s，两圈均值 '+(s.best_ticks/200).toFixed(2)+' s。';
     if(alarm) note+='本次结果不可用于提速。';
   }else if(!t.online) note='已停止发送心跳，继续仿真可观察车端超时保护。';
   else if(!t.auto) note='本次只跑一圈，目标速度固定。通过起点后记录耗时。';
   else if(!s.gates) note='首次通过十字后开始计时。两圈稳定才会小幅提速。';
   else if(s.finishing) note='正在收尾，等待直道停车。';
   else if(s.pending_speed) note='已确认下一档，等待连续 140 ms 的稳定直道。';
-  else if(s.best) note='已复核 '+countRate(s.best)+' mm/s，均值 '+(s.best_ticks/200).toFixed(2)+' s。当前目标 '+countRate(s.speed)+' mm/s。';
+  else if(s.best) note='已复核 '+trial.countRate(s.best)+' mm/s，均值 '+(s.best_ticks/200).toFixed(2)+' s。当前目标 '+trial.countRate(s.speed)+' mm/s。';
   else note='计时中。已复核 '+s.confirmed+' / 2 圈，目标圈时波动不超过 4%。';
   if(el('courseNote').textContent!==note) put('courseNote',note);
   el('courseNote').classList.toggle('alert',!!alarm || !t.online);
   put("play",playing?'暂停':t.done?'再跑一次':t.tick?'继续仿真':'开始仿真');
   put("drop",t.online?"模拟断联":"已断联");put('blind',t.cover?'已遮挡':'遮住镜头');
   el('drop').classList.toggle('engaged',!t.online);el('blind').classList.toggle('engaged',t.cover);
+  el('closest').disabled=!t.lowAt?.s && !t.out;
   el('drop').disabled=!t.auto || !t.online || t.done;el('blind').disabled=t.done || t.cover;el('skip').disabled=t.done;
   if(t.events.length!==previousEvents){
     previousEvents=t.events.length;
@@ -233,9 +296,16 @@ function run(play,skip=false){
   render();
 }
 function updateControls(){
-  params.start=Math.min(params.start,params.mode==='auto'?350:850);
-  params.cap=Math.max(params.cap,params.start);
-  el('start').max=params.mode==='auto'?350:850;
+  const ref=params.reference, same=ref?.counts===params.counts;
+  const step=ref?1:5;
+  const hi=Math.min(850,Math.max(same?ref.start:0,step*Math.floor(6000000/(params.counts*step))));
+  const lo=Math.min(same?ref.start:Infinity,Math.max(180,step*Math.ceil(200000/(params.counts*step))));
+  const limit=params.mode==='auto'?Math.min(350,hi):hi;
+  params.start=clamp(params.start,lo,limit);
+  params.cap=clamp(params.cap,params.start,hi);
+  el('start').min=lo;el('start').max=limit;el('cap').max=hi;
+  el('start').step=el('cap').step=step;
+  el('rtt').disabled=params.mode==='single';
   el('cap').disabled=params.mode==='single';
   for(let [key,,,,,unit] of segments){
     el(key).value=params[key];
@@ -256,6 +326,7 @@ function notifyError(err){
 function reset(play=false){
   updateControls();
   trial=new Trial(course,params);
+  comparison();
   previousLog=previousEvents='';
   backdrop=null;
   el('notify').classList.remove('show');
@@ -273,6 +344,8 @@ for(let [k,label,lo,hi,step,unit] of segments){
   slider.onchange=()=>{params[k]=Number(slider.value);el('scenario').value='custom';reset();};
   el('sliders').append(wrapper);
 }
+el('closest').onclick=closeView;
+el('closeDetail').onclick=()=>el('detail').close();
 el("play").onclick=()=>trial.done?reset(true):run(!playing);
 el("reset").onclick=()=>reset();
 el("restore").onclick=()=>{Object.assign(params,defaults);el('scenario').value='normal';reset();};
@@ -304,6 +377,29 @@ el("csv").onchange=async e=>{
     course=parseCSV(await f.text());reset();
   }catch(err){ course=prev;updateControls();notifyError(err); }
   e.target.value='';
+};
+function loadReference(ref){
+  Object.assign(params,fromTraining(ref));
+  el('scenario').value='custom';reset();
+  el('name').scrollIntoView({behavior:'smooth'});
+}
+el('reference').onchange=async e=>{
+  const f=e.target.files[0];
+  if(!f) return;
+  const prev={...params};
+  try{
+    if(f.size>1e6) throw Error("训练文件不能超过 1 MB。");
+    loadReference(trainingProfile(await f.text()));
+  }catch(err){
+    Object.assign(params,prev);updateControls();notifyError(err);
+    el('notify').scrollIntoView({behavior:'smooth'});
+  }
+  e.target.value='';
+};
+el('sameRun').onclick=()=>loadReference(params.reference);
+el('forget').onclick=()=>{
+  Object.assign(params,defaults,{mode:"single",reverse:params.reverse,rate:params.rate,width:params.width});
+  el('scenario').value='normal';reset();
 };
 el('original').onclick=()=>{course=initialTrack;reset();};
 document.addEventListener('keydown',e=>{

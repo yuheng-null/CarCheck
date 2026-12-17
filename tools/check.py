@@ -54,6 +54,7 @@ def checks(options):
         if options.link:
             py("tests/test_radio.py", *(["--keil"] if options.keil else []))
             py("tests/test_session.py")
+            py("tests/test_continuation.py", *(["--keil"] if options.keil else []))
     if options.wasm:
         py("tools/simulator.py","--cc",options.wasm)
         run("node","tests/simulator.cjs","dist/CarCheck-Simulator.html","build/virtual.json")

@@ -98,6 +98,23 @@ void report(int *data)
 }
 
 #ifdef __wasm__
+/* A local comparison can carry over the recorded PI and calibrated
+   perspective. Do not import electrical polarity into an ideal plant. */
+int profile(int p, int i, int feed, int left, int right, int limit, int offset, int contrast)
+{
+    Config next=config;
+    const int fields[]={WHEEL_P,WHEEL_I,FEED,BIAS_L,BIAS_R,LIMIT,OFFSET,CONTRAST};
+    const int values[]={p,i,feed,left,right,limit,offset,contrast};
+    for (unsigned j=0; j<sizeof(fields)/sizeof(fields[0]); j++) {
+        int k=fields[j];
+        if (values[j]<ranges[k].lo || values[j]>ranges[k].hi) return 0;
+        next.v[k]=(int16_t)values[j];
+    }
+    if (!config_valid(&next)) return 0;
+    config=next;
+    return 1;
+}
+
 static uint8_t gray[160*120];
 enum { MOTION_FIELDS=25, TRAINING_FIELDS=25, MARKERS=MOTION_FIELDS+TRAINING_FIELDS };
 static int values[MARKERS+3*ROWS];

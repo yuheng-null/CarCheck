@@ -69,7 +69,9 @@ def compile_device():
 def peer(device, sensor):
     pipe = Pipe(device, sensor)
     try:
-        with tempfile.TemporaryDirectory() as lab, patch.dict(os.environ, {'LOOPTRIAL_HOME':lab}), \
+        # This endpoint deliberately implements legacy CC1 only. The shell may
+        # already be configured for an authenticated BT1 session.
+        with tempfile.TemporaryDirectory() as lab, patch.dict(os.environ, {'LOOPTRIAL_HOME':lab, 'LOOPTRIAL_CAR_KEY':''}), \
                 patch.object(serial,'Serial',pipe.open):
             yield pipe
     finally:

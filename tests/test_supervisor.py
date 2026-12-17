@@ -77,6 +77,12 @@ def run():
     with patch.object(coach,"time",clock),patch.object(coach,"say"):
         last,steps,details=play("ok",splits+[end])
         assert steps==[[2,72],[5,79]] and last==end and len(details["laps"])==8
+        # The short straight was missed. A validated second passage is a
+        # fresh offer, not permission to apply anything without a new check.
+        retry=splits[1]|{"gates":6,"tick":splits[1]["tick"]+4000}
+        for v,repeat in [(75,True),(51,False)]:
+            plays=play("retry"+str(v),splits[:2]+[splits[1],retry|{"quality":v}]+splits[2:]+[end],.6)
+            assert plays[1]==[[2,72]]*(1+repeat)+[[5,79]],plays[1]
         candidate=coach.safe_report(last,setup)
         assert candidate["candidate_raw"]==79 and candidate["candidate_mm_s"]==301
         assert not candidate["saved"] and candidate["requires_external_tyre_check"]

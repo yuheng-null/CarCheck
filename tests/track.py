@@ -226,9 +226,9 @@ def simulate(lib,shape='eight',speed=65,kp=9,kd=3,slow=50,w=160,period=4,delay=1
             lib.heartbeat()
             lib.report(report)
             state=dict(zip(PRACTICE,report))
-            if state["proposal"] and not state["finishing"] and state["laps"]>approved:
+            if state["proposal"] and not state["finishing"] and state["gates"]>approved:
                 assert lib.approve(state["laps"],state["proposal"])
-                approved=state["laps"]
+                approved=state["gates"]
         lib.sample(*(round(s*cpr/(math.pi*wheel)) for s in travel), data)
         phase,reason,road,err,turn,t1,t2,d1,d2,p1,p2,*rest=data
         if phase==2 and start is None: start=step
