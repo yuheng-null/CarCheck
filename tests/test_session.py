@@ -1,5 +1,9 @@
 """Drive the field CLI through the actual Cortex-M4 image using synthetic hands."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 import os
+import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
@@ -55,6 +59,8 @@ class Driver(Link):
             m.hold(24)
         elif p==9:
             if self.cancel:
+                current=coach.live_status()
+                assert current["active"] and current["status"]=="active"
                 assert coach.stops_now()
                 self.cancel=False
             t=self.started
@@ -85,6 +91,42 @@ class Driver(Link):
         return n
 
 
+def local_monitor(get):
+    output=StringIO()
+    with redirect_stdout(output):
+        field.perform("6","A")
+    assert "尚无监督记录" in output.getvalue()
+    assert get("live")==dict(id=None,action=None,active=False,status="idle",state=None,age_s=None,fresh=False)
+    store=coach.training()
+    folder=store/"20000101-000000-000000"
+    folder.mkdir(parents=True)
+    marker=dict(id=folder.name,action="train",active=True)
+    coach.write(store/"active.json",marker)
+    # An unrelated connection must not revive a stale marker after a crash.
+    with coach.engine.lock_for(coach.LOCK):
+        old=get("live")
+        assert not old["active"] and old["status"]=="interrupted"
+        try:
+            get("stop")
+        except ValueError as exc:
+            assert "未发出停车请求" in str(exc)
+        else:
+            raise AssertionError("A dead supervisor must not receive a stop request")
+        assert not (folder/"stop.request").exists()
+        with coach.engine.lock_for(coach.LOCK+"/"+folder.name):
+            assert get("live")["active"] and not get("live")["fresh"]
+            coach.write(folder/"latest.json",{"at":"2000-01-01T00:00:00+00:00"})
+            late=get("live")
+            assert not late["fresh"] and late["age_s"]>=3
+            coach.write(folder/"latest.json",{"at":coach.now()})
+            assert get("live")["fresh"]
+            # Exercise a real second process without inheriting the mocked BLE transport.
+            child=subprocess.run([sys.executable,str(ROOT/"tools/coach.py"),"live"],
+                                 capture_output=True,text=True,check=True,timeout=25)
+            assert json.loads(child.stdout)["status"]=="active"
+        assert get("live")["status"]=="interrupted"
+
+
 def run():
     m=Board(ROOT/"dist/CarCheck_OV5640.elf")
     m.boot()
@@ -94,6 +136,7 @@ def run():
           {"LOOPTRIAL_HOME":folder,"LOOPTRIAL_CAR_KEY":str(ROOT/"local/carcheck.key")}),\
           patch.object(coach,"time",clock),patch.object(car,"_BlePipe",return_value=device):
         get=lambda *a:coach.run(coach.arguments(list(a)))
+        local_monitor(get)
         before=get("check")
         assert before["link"]["ready"] and before["state"]["verified"]==0
         field.perform("1","A")
@@ -106,7 +149,10 @@ def run():
         run=coach.engine.get_run(answer["record"])
         assert run["metrics"]["stop_code"]==16 and run["segment"]==1
         assert run["setup"]["counts_per_m"]==2800
-        assert not get("live")["active"]
+        history=get("live")
+        assert not history["active"] and not history["fresh"] and history["status"]=="closed"
+        assert history["state"] is not None
+        field.perform("6","A")
         field.perform("8","A")
         field.perform("9","A")
         assert not get("check")["state"]["armed"]
@@ -117,6 +163,7 @@ def run():
             pass
         else:
             raise AssertionError("missing stop.request")
+        assert get("live")["status"]=="interrupted"
         assert not get("check")["state"]["armed"]
         try:
             get("accept",answer["id"],"--clear-run")
@@ -125,7 +172,7 @@ def run():
         else:
             raise AssertionError("short probe must not become a recommendation")
         assert get("check")["state"]["dirty"]
-        print("Field CLI: initial pairing -> physical L/R -> 1 m -> ALIGN -> mirror -> "
+        print("Field CLI: idle, second process, stale and interrupted states -> initial pairing -> physical L/R -> 1 m -> ALIGN -> mirror -> "
               "2 s short -> immutable log + picture -> IPC cancellation -> accept denied OK")
 
 

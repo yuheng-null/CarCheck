@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 import json
 import os
@@ -502,15 +502,50 @@ class Supervisor:
         return {"accepted":args.session,"parameters":after["parameters"],"saved":True,
                 "external_confirmation":True,"verified_crc":receipt["config_crc"]}
 
+def last_session():
+    """The connection can be busy with a scan. Only this session's lock counts."""
+    store=training()
+    try:
+        marker=read(store/"active.json")
+    except FileNotFoundError:
+        return {"id":None,"action":None,"active":False,"status":"idle"}
+    if (not isinstance(marker,dict) or not isinstance(marker.get("id"),str)
+            or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9]{6}",marker["id"])
+            or type(marker.get("active")) is not bool):
+        raise ValueError("本机监督记录损坏，无法判断状态。请立即现场核实。")
+    if marker["active"]:
+        try:
+            with engine.lock_for(LOCK+"/"+marker["id"]):
+                return marker|{"active":False,"status":"interrupted"}
+        except Timeout:
+            return marker|{"status":"active"}
+    failed=(store/marker["id"]/"interrupted.json").is_file()
+    return marker|{"status":"interrupted" if failed else "closed"}
+
+
+def live_status():
+    """Report freshness of the PC's last local sample, never vehicle safety."""
+    marker=last_session()
+    state=age=None
+    if marker["id"]:
+        path=training()/marker["id"]/"latest.json"
+        if path.is_file():
+            state=read(path)
+            age=round((datetime.now(timezone.utc)-datetime.fromisoformat(state["at"])).total_seconds(),2)
+    return marker|{"state":state,"age_s":age,"fresh":marker["active"] and age is not None and 0<=age<3}
+
+
 def stops_now():
     """Ask the process already holding the BLE connection to send HALT."""
     try:
         with engine.lock_for(LOCK):
             return False
     except Timeout:
-        active=read(training()/"active.json")
+        active=last_session()
+        if not active["active"]:
+            raise ValueError("连接被占用，未找到正在监督的进程。未发出停车请求，请立即现场确认停车。")
         (training()/active["id"]/"stop.request").touch()
-        say("已通知当前进程请求停车。立即观察车辆，必要时用实体键或隔离动力。")
+        say("已写入本机停车请求，尚未确认车端收到。立即观察车辆，必要时用实体键或隔离动力。")
         return True
 
 
@@ -589,17 +624,16 @@ def run(args):
     if args.action=="review":
         return review(args.session)
     if args.action=="live":
-        latest=read(store/"active.json")
-        folder=store/latest["id"]
-        return latest | {"state":read(folder/"latest.json") if (folder/"latest.json").exists() else None}
+        return live_status()
     if args.action=="stop" and stops_now():
         return {"requested":True,"confirmed":False}
-    with engine.lock_for(LOCK):
+    with engine.lock_for(LOCK), ExitStack() as session:
         machine=Supervisor(args.uri)
         folder=None
         if args.action in ("short","train","setup","accept"):
             folder=store/datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             folder.mkdir(parents=True)
+            session.enter_context(engine.lock_for(LOCK+"/"+folder.name))
             machine.pending_stop=folder/"stop.request"
             write(store/"active.json",dict(id=folder.name,active=True,action=args.action))
             say("本机记录 "+str(folder))

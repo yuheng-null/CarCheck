@@ -79,8 +79,21 @@ def perform(choice,direction):
     elif action=="review":
         explain(result)
     elif action=="live":
-        print("记录",result["id"],"运行标记",result["active"])
-        print(result["state"] or "等待预检。复位或异常退出后请以现场状态为准。")
+        if result["status"]=="idle":
+            print("本机尚无监督记录。先选 1 做停车检查，再按现场卡做准备。")
+            return
+        label={"active":"监督进程在运行","closed":"流程已结束","interrupted":"流程中断，请立即现场确认停车"}
+        print("记录",result["id"],label[result["status"]])
+        s=result["state"]
+        if s is None:
+            print("尚无行驶摘要。请看主窗口的现场提示。")
+            return
+        if not result["fresh"]:
+            print("仅供回看，不能用这条记录判断车辆当前状态。")
+        age=result["age_s"]
+        print(f'最近记录距今 {age:.1f} 秒' if age>=0 else "电脑时间有变化，请核对时钟。")
+        print(f'{s["mode_name"]} · {s["road_name"]} · 过十字 {s["gates"]} 次 · 已完成 {s["laps"]} 圈')
+        print(f'偏差 {s["error"]} px · 质量 {s["quality"]}% · 停车原因 {coach.STOP.get(s["stop_name"],s["stop_name"])}')
     elif action=="stop":
         print("已请求停车，请立即现场核实。",result.get("stop_name",""))
     elif action=="collect":
